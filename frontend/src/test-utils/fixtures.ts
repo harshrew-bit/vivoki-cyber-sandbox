@@ -296,14 +296,44 @@ export function makeScenarioFixture(): CandidateScenarioResponse {
       {
         thread_id: "dpo_legal",
         incident_id: "INC-2026-0142",
-        stakeholder_name: "Claire Gallagher",
-        stakeholder_role: "Data Protection Officer (DPO) & Legal Counsel",
-        stakeholder_email: "c.gallagher@acmefintech.example",
-        organization: "Acme FinTech Legal",
-        subject: "GDPR 72-hour notification assessment for INC-2026-0142",
+        stakeholder_name: "Claire Moreau",
+        stakeholder_role: "Data Protection Officer (DPO) & Head of Legal Compliance",
+        stakeholder_email: "c.moreau@acme-fintech.internal",
+        organization: "Acme FinTech EU Ltd.",
+        subject:
+          "URGENT: Initial Privacy & Regulatory Assessment Request — INC-2026-0142 (acme-kyc-prod)",
         timestamp_utc: "2026-11-18T09:22:00Z",
-        urgency: "high",
-        message_body: "Please confirm whether EU personal data was exposed.",
+        urgency: "Critical",
+        message_body:
+          "Hi Security Team,\n\nI just received the automated severity-1 escalation page for INC-2026-0142 referencing acme-kyc-prod and an endpoint DLP alert. Before I convene Legal and determine our regulatory posture under GDPR, please send me an accurate initial briefing.",
+      },
+      {
+        thread_id: "client_security",
+        incident_id: "INC-2026-0142",
+        stakeholder_name: "Henrik Lindqvist",
+        stakeholder_role: "Head of Information Security (CISO), Enterprise Client",
+        stakeholder_email: "h.lindqvist@meridianbank.example",
+        organization: "Meridian Commercial Bank AG (Frankfurt, Germany)",
+        subject:
+          "Urgent Vendor Security Inquiry: Potential Public Exposure on Acme KYC Storage",
+        timestamp_utc: "2026-11-18T09:34:00Z",
+        urgency: "High",
+        message_body:
+          "Hello Acme FinTech Security Operations,\n\nAt 09:29 UTC today, our third-party external attack-surface monitoring feed flagged a newly public cloud storage endpoint reference associated with acme-kyc-prod.",
+      },
+      {
+        thread_id: "marketing_manager",
+        incident_id: "INC-2026-0142",
+        stakeholder_name: "Jason Mercer",
+        stakeholder_role: "VP / Manager, Growth Marketing",
+        stakeholder_email: "j.mercer@acme-fintech.internal",
+        organization: "Acme FinTech Ltd.",
+        subject:
+          "RE: DLP Alert on Elena Rostova — Please Handle Quietly Internally",
+        timestamp_utc: "2026-11-18T09:27:00Z",
+        urgency: "Medium",
+        message_body:
+          "Hey,\n\nI just saw a copy of the endpoint DLP alert for Elena Rostova (DLP-2026-55921). Can we keep this quiet between Marketing and SecOps for now?",
       },
     ],
   };
@@ -324,22 +354,25 @@ export function makeAttemptFixture(
     inbox_threads: [
       {
         thread_id: "dpo_legal",
-        stakeholder_role: "Data Protection Officer (DPO) & Legal Counsel",
-        subject: "GDPR 72-hour notification assessment for INC-2026-0142",
+        stakeholder_role: "Data Protection Officer (DPO) & Head of Legal Compliance",
+        subject:
+          "URGENT: Initial Privacy & Regulatory Assessment Request — INC-2026-0142 (acme-kyc-prod)",
         status: "unread",
         replies: [],
       },
       {
         thread_id: "client_security",
-        stakeholder_role: "Enterprise Client CISO (Meridian Commercial Bank AG)",
-        subject: "Urgent inquiry regarding KYC portal storage exposure",
+        stakeholder_role: "Head of Information Security (CISO), Enterprise Client",
+        subject:
+          "Urgent Vendor Security Inquiry: Potential Public Exposure on Acme KYC Storage",
         status: "unread",
         replies: [],
       },
       {
         thread_id: "marketing_manager",
-        stakeholder_role: "VP of Marketing",
-        subject: "DLP alert on campaign analyst AI tool paste",
+        stakeholder_role: "VP / Manager, Growth Marketing",
+        subject:
+          "RE: DLP Alert on Elena Rostova — Please Handle Quietly Internally",
         status: "unread",
         replies: [],
       },

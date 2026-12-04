@@ -23,6 +23,7 @@ import {
 } from "@/components/shell/WorkspaceNav";
 import { EvidenceVault } from "@/components/evidence/EvidenceVault";
 import { TriageWorkspace } from "@/components/triage/TriageWorkspace";
+import { StakeholderInbox } from "@/components/inbox/StakeholderInbox";
 
 export interface AttemptWorkspaceShellProps {
   attemptId: string;
@@ -141,6 +142,9 @@ function AttemptWorkspaceView({
   const flaggedCount = attempt.evidence_items.filter(
     (item) => item.flag_status === "flagged_critical",
   ).length;
+  const repliedThreadCount = attempt.inbox_threads.filter(
+    (thread) => thread.status === "replied",
+  ).length;
 
   return (
     <AppShell
@@ -244,10 +248,10 @@ function AttemptWorkspaceView({
                 </div>
                 <div className="flex items-center justify-between">
                   <dt className="text-[var(--cv-ink-secondary)]">
-                    Inbox Threads
+                    Inbox Threads Replied
                   </dt>
                   <dd className="font-mono text-[var(--cv-ink-primary)] tabular-nums">
-                    {attempt.inbox_threads.length}
+                    {repliedThreadCount} / {attempt.inbox_threads.length}
                   </dd>
                 </div>
               </dl>
@@ -259,6 +263,8 @@ function AttemptWorkspaceView({
               <EvidenceVault />
             ) : activeSection === "triage" ? (
               <TriageWorkspace />
+            ) : activeSection === "inbox" ? (
+              <StakeholderInbox />
             ) : (
               <section className="space-y-6 rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-6 shadow-[var(--cv-shadow-hairline)] sm:p-8">
                 <div className="flex flex-col gap-3 border-b border-[var(--cv-border)] pb-4 sm:flex-row sm:items-center sm:justify-between">
