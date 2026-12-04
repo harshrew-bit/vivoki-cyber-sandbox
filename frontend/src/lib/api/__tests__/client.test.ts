@@ -104,6 +104,14 @@ describe("CloudVaultApiClient", () => {
       ["/api/attempts/att_1/workspace/submission", "PUT"],
       ["/api/attempts/att_1/submit", "POST"],
     ]);
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      expected_revision: 1,
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[4]?.[1]?.body))).toEqual({
+      expected_revision: 5,
+      reply_text: "Sharing verified timeline.",
+    });
   });
 
   it("maps structured ErrorResponse codes for 404, 409, and 503", async () => {

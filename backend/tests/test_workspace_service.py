@@ -254,3 +254,8 @@ def test_workspace_service_has_no_direct_orm_writes_or_fastapi_coupling() -> Non
     assert "read_transaction" not in source
     assert "session.add" not in source
     assert "session.commit" not in source
+
+    for method_name in ("open_evidence", "set_evidence_flag", "create_inbox_reply"):
+        sig = inspect.signature(getattr(WorkspaceService, method_name))
+        for forbidden in ("opened_at", "changed_at", "submitted_at"):
+            assert forbidden not in sig.parameters

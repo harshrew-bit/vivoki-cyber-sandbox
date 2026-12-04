@@ -1,6 +1,6 @@
 """Tests for all seven atomic workspace mutations and expected_revision CAS."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import uuid
 
@@ -65,28 +65,27 @@ def test_all_seven_workspace_mutations_increment_revision_and_append_events_atom
             session.commit()
 
         repo = AttemptRepository(factory)
-        t_open = datetime(2026, 11, 18, 9, 15, tzinfo=timezone.utc)
-        t_reopen = datetime(2026, 11, 18, 9, 17, tzinfo=timezone.utc)
 
         # 1. open_evidence (revision 1 -> 2)
         res1 = repo.open_evidence(
             attempt_id,
             expected_revision=1,
             evidence_id="E1",
-            opened_at=t_open,
         )
         assert res1.revision == 2
         assert res1.record.flag_status == "unreviewed"
+        assert res1.record.opened_at is not None
+        first_opened_at = res1.record.opened_at.replace(tzinfo=timezone.utc)
 
         # Second open preserves original opened_at while bumping revision (2 -> 3)
         res1b = repo.open_evidence(
             attempt_id,
             expected_revision=2,
             evidence_id="E1",
-            opened_at=t_reopen,
         )
         assert res1b.revision == 3
-        assert res1b.record.opened_at.replace(tzinfo=timezone.utc) == t_open
+        assert res1b.record.opened_at is not None
+        assert res1b.record.opened_at.replace(tzinfo=timezone.utc) == first_opened_at
 
         # 2. set_evidence_flag (3 -> 4)
         res2 = repo.set_evidence_flag(
@@ -305,3 +304,169 @@ def test_repository_exposes_no_unrevisioned_workspace_mutations() -> None:
         sig = inspect.signature(getattr(AttemptRepository, name))
         assert "expected_revision" in sig.parameters
         assert sig.parameters["expected_revision"].default is inspect.Parameter.empty
+
+    for ts_method in ("open_evidence", "set_evidence_flag", "create_inbox_reply"):
+        sig = inspect.signature(getattr(AttemptRepository, ts_method))
+        for forbidden in ("opened_at", "changed_at", "submitted_at"):
+            assert forbidden not in sig.parameters
+
+
+def test_server_timestamps_prevent_ties_and_include_persisted_item_and_reply_state(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from app.repositories import attempt_repository as repo_mod
+
+    eng, factory = _make_session_factory(tmp_path)
+    try:
+        frozen_now = datetime(2026, 11, 18, 10, 0, 0, tzinfo=timezone.utc)
+        monkeypatch.setattr(repo_mod, "utcnow", lambda: frozen_now)
+
+        with factory() as session:
+            attempt = Attempt(assessment_version="1.0.0")
+            session.add(attempt)
+            session.flush()
+            attempt_id = attempt.id
+            thread = InboxThread(
+                attempt_id=attempt_id,
+                thread_id="dpo_legal",
+                stakeholder_role="DPO & Legal",
+                subject="INC-2026-0142",
+                status="unread",
+            )
+            session.add(thread)
+            session.commit()
+
+        repo = AttemptRepository(factory)
+
+        # 1. Under a frozen clock, open -> repeat open -> flag advance monotonically by +1us
+        res_open1 = repo.open_evidence(attempt_id, expected_revision=1, evidence_id="E1")
+        res_open2 = repo.open_evidence(attempt_id, expected_revision=2, evidence_id="E1")
+        res_flag = repo.set_evidence_flag(
+            attempt_id,
+            expected_revision=3,
+            evidence_id="E1",
+            flag_status="flagged_critical",
+        )
+        assert res_open1.record.opened_at.replace(tzinfo=timezone.utc) == frozen_now
+        assert res_open2.record.opened_at.replace(tzinfo=timezone.utc) == frozen_now
+
+        # 2. Under a frozen clock, multiple inbox replies receive strictly increasing timestamps
+        rep1 = repo.create_inbox_reply(
+            attempt_id,
+            expected_revision=4,
+            thread_id="dpo_legal",
+            reply_text="First DPO update.",
+        )
+        rep2 = repo.create_inbox_reply(
+            attempt_id,
+            expected_revision=5,
+            thread_id="dpo_legal",
+            reply_text="Second DPO update.",
+        )
+        assert rep1.record.submitted_at.replace(tzinfo=timezone.utc) == frozen_now
+        assert rep2.record.submitted_at.replace(tzinfo=timezone.utc) == (
+            frozen_now + timedelta(microseconds=1)
+        )
+
+        # 3. Legacy-data safeguard: persisted EvidenceItem.opened_at / InboxReply.submitted_at
+        #    with missing/inconsistent Event rows are still included in the max comparison.
+        legacy_future = datetime(2026, 11, 18, 12, 0, 0, tzinfo=timezone.utc)
+        with factory() as session:
+            session.add(
+                EvidenceItem(
+                    attempt_id=attempt_id,
+                    evidence_id="E2",
+                    opened_at=legacy_future,
+                    flag_status="unreviewed",
+                )
+            )
+            client_thread = InboxThread(
+                attempt_id=attempt_id,
+                thread_id="client_security",
+                stakeholder_role="Client Security",
+                subject="INC-2026-0142",
+                status="replied",
+            )
+            session.add(client_thread)
+            session.flush()
+            session.add(
+                InboxReply(
+                    thread_id=client_thread.id,
+                    reply_text="Legacy reply without matching event row.",
+                    submitted_at=legacy_future,
+                )
+            )
+            session.commit()
+
+        # Re-open E2 while frozen_now < legacy_future: event uses legacy_future + 1us,
+        # original EvidenceItem.opened_at stays legacy_future.
+        res_e2_open = repo.open_evidence(
+            attempt_id, expected_revision=res_flag.revision + 2, evidence_id="E2"
+        )
+        res_e2_flag = repo.set_evidence_flag(
+            attempt_id,
+            expected_revision=res_e2_open.revision,
+            evidence_id="E2",
+            flag_status="flagged_critical",
+        )
+        assert res_e2_open.record.opened_at.replace(tzinfo=timezone.utc) == legacy_future
+
+        res_client_rep = repo.create_inbox_reply(
+            attempt_id,
+            expected_revision=res_e2_flag.revision,
+            thread_id="client_security",
+            reply_text="New reply strictly after legacy reply.",
+        )
+        assert res_client_rep.record.submitted_at.replace(tzinfo=timezone.utc) == (
+            legacy_future + timedelta(microseconds=1)
+        )
+
+        with factory() as session:
+            e1_events = session.execute(
+                select(Event)
+                .where(Event.attempt_id == attempt_id, Event.entity_id == "E1")
+                .order_by(Event.created_at)
+            ).scalars().all()
+            assert [ev.event_type for ev in e1_events] == [
+                "evidence_opened",
+                "evidence_opened",
+                "evidence_flag_changed",
+            ]
+            assert [ev.created_at.replace(tzinfo=timezone.utc) for ev in e1_events] == [
+                frozen_now,
+                frozen_now + timedelta(microseconds=1),
+                frozen_now + timedelta(microseconds=2),
+            ]
+
+            e2_events = session.execute(
+                select(Event)
+                .where(Event.attempt_id == attempt_id, Event.entity_id == "E2")
+                .order_by(Event.created_at)
+            ).scalars().all()
+            assert [ev.created_at.replace(tzinfo=timezone.utc) for ev in e2_events] == [
+                legacy_future + timedelta(microseconds=1),
+                legacy_future + timedelta(microseconds=2),
+            ]
+
+            dpo_events = session.execute(
+                select(Event)
+                .where(Event.attempt_id == attempt_id, Event.entity_id == "dpo_legal")
+                .order_by(Event.created_at)
+            ).scalars().all()
+            assert [ev.created_at.replace(tzinfo=timezone.utc) for ev in dpo_events] == [
+                frozen_now,
+                frozen_now + timedelta(microseconds=1),
+            ]
+
+            cli_event = session.execute(
+                select(Event).where(
+                    Event.attempt_id == attempt_id,
+                    Event.entity_id == "client_security",
+                )
+            ).scalar_one()
+            assert cli_event.created_at.replace(tzinfo=timezone.utc) == (
+                legacy_future + timedelta(microseconds=1)
+            )
+    finally:
+        eng.dispose()

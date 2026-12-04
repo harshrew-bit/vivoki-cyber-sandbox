@@ -1,7 +1,6 @@
 """Application-level workspace orchestration service independent of FastAPI/HTTP."""
 
 from collections.abc import Callable, Mapping
-from datetime import datetime
 from typing import Any, TypeVar
 import uuid
 
@@ -163,7 +162,6 @@ class WorkspaceService:
         *,
         expected_revision: int,
         evidence_id: EvidenceId,
-        opened_at: datetime | None = None,
     ) -> WorkspaceMutationResult[EvidenceItem]:
         """Record opening an evidence artifact atomically."""
         return self._run_mutation(
@@ -173,7 +171,6 @@ class WorkspaceService:
                 attempt_id,
                 expected_revision=expected_revision,
                 evidence_id=evidence_id,
-                opened_at=opened_at,
             ),
         )
 
@@ -184,7 +181,6 @@ class WorkspaceService:
         expected_revision: int,
         evidence_id: EvidenceId,
         flag_status: EvidenceFlagStatus,
-        changed_at: datetime | None = None,
     ) -> WorkspaceMutationResult[EvidenceItem]:
         """Update evidence flag status atomically."""
         return self._run_mutation(
@@ -195,7 +191,6 @@ class WorkspaceService:
                 expected_revision=expected_revision,
                 evidence_id=evidence_id,
                 flag_status=flag_status,
-                changed_at=changed_at,
             ),
         )
 
@@ -250,7 +245,6 @@ class WorkspaceService:
         expected_revision: int,
         thread_id: ThreadId,
         reply_text: str,
-        submitted_at: datetime | None = None,
     ) -> WorkspaceMutationResult[InboxReply]:
         """Append a candidate reply to an inbox thread atomically."""
         if not isinstance(reply_text, str) or not reply_text.strip():
@@ -263,7 +257,6 @@ class WorkspaceService:
                 expected_revision=expected_revision,
                 thread_id=thread_id,
                 reply_text=reply_text,
-                submitted_at=submitted_at,
             ),
         )
 

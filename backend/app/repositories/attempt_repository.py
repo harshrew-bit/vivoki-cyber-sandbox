@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import math
 from typing import Any, Generic, Literal, TypeVar
 import uuid
@@ -165,6 +165,42 @@ def _normalize_utc(dt: datetime | None, *, field_name: str) -> datetime:
     if normalized is None:
         raise SnapshotConsistencyError(f"Required timestamp {field_name!r} is missing.")
     return normalized
+
+
+def _next_monotonic_utc(existing_timestamps: Sequence[datetime | None]) -> datetime:
+    """Return a UTC timestamp strictly greater than any existing timestamp."""
+    now_ts = utcnow()
+    normalized = [
+        ts
+        for raw in existing_timestamps
+        if (ts := _normalize_optional_utc(raw)) is not None
+    ]
+    if not normalized:
+        return now_ts
+    max_existing = max(normalized)
+    if now_ts <= max_existing:
+        return max_existing + timedelta(microseconds=1)
+    return now_ts
+
+
+def _next_evidence_timestamp(
+    session: Session,
+    attempt_id: uuid.UUID,
+    evidence_id: EvidenceId,
+    item: EvidenceItem | None,
+) -> datetime:
+    """Compute a monotonic server UTC timestamp after persisted item and event timestamps."""
+    event_timestamps = session.execute(
+        select(Event.created_at).where(
+            Event.attempt_id == attempt_id,
+            Event.entity_id == evidence_id,
+            Event.event_type.in_(("evidence_opened", "evidence_flag_changed")),
+        )
+    ).scalars().all()
+    existing: list[datetime | None] = [*event_timestamps]
+    if item is not None:
+        existing.append(item.opened_at)
+    return _next_monotonic_utc(existing)
 
 
 def _extract_evidence_event_snapshot(ev: Event) -> EvidenceEventSnapshot:
@@ -615,10 +651,8 @@ class AttemptRepository:
         *,
         expected_revision: int,
         evidence_id: EvidenceId,
-        opened_at: datetime | None = None,
     ) -> WorkspaceMutationResult[EvidenceItem]:
         """Record opening an evidence artifact and append an ``evidence_opened`` Event."""
-        ts = _normalize_optional_utc(opened_at) or utcnow()
 
         def _mutate(session: Session, _attempt: Attempt) -> EvidenceItem:
             item = session.execute(
@@ -627,6 +661,7 @@ class AttemptRepository:
                     EvidenceItem.evidence_id == evidence_id,
                 )
             ).scalar_one_or_none()
+            ts = _next_evidence_timestamp(session, attempt_id, evidence_id, item)
             if item is None:
                 item = EvidenceItem(
                     attempt_id=attempt_id,
@@ -659,10 +694,8 @@ class AttemptRepository:
         expected_revision: int,
         evidence_id: EvidenceId,
         flag_status: EvidenceFlagStatus,
-        changed_at: datetime | None = None,
     ) -> WorkspaceMutationResult[EvidenceItem]:
         """Update evidence flag status and append an ``evidence_flag_changed`` Event."""
-        ts = _normalize_optional_utc(changed_at) or utcnow()
 
         def _mutate(session: Session, _attempt: Attempt) -> EvidenceItem:
             item = session.execute(
@@ -671,6 +704,7 @@ class AttemptRepository:
                     EvidenceItem.evidence_id == evidence_id,
                 )
             ).scalar_one_or_none()
+            ts = _next_evidence_timestamp(session, attempt_id, evidence_id, item)
             if item is None:
                 item = EvidenceItem(
                     attempt_id=attempt_id,
@@ -797,10 +831,8 @@ class AttemptRepository:
         expected_revision: int,
         thread_id: ThreadId,
         reply_text: str,
-        submitted_at: datetime | None = None,
     ) -> WorkspaceMutationResult[InboxReply]:
         """Append a candidate reply to an existing InboxThread and append an audit Event."""
-        ts = _normalize_optional_utc(submitted_at) or utcnow()
 
         def _mutate(session: Session, _attempt: Attempt) -> InboxReply:
             thread = session.execute(
@@ -813,6 +845,18 @@ class AttemptRepository:
                 raise SnapshotConsistencyError(
                     f"InboxThread {thread_id!r} does not exist for attempt {attempt_id}."
                 )
+
+            reply_timestamps = session.execute(
+                select(InboxReply.submitted_at).where(InboxReply.thread_id == thread.id)
+            ).scalars().all()
+            event_timestamps = session.execute(
+                select(Event.created_at).where(
+                    Event.attempt_id == attempt_id,
+                    Event.entity_id == thread_id,
+                    Event.event_type.in_(("inbox_reply_submitted", "inbox_thread_status_updated")),
+                )
+            ).scalars().all()
+            ts = _next_monotonic_utc([*reply_timestamps, *event_timestamps])
 
             reply = InboxReply(
                 thread_id=thread.id,

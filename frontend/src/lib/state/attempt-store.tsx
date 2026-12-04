@@ -515,10 +515,7 @@ export interface AttemptStoreContextValue {
   clearInboxReplyDraft: (threadId: ThreadId) => void;
   patchSubmissionDraftState: (patch: Partial<AssessmentSubmissionPayload>) => void;
   clearSubmissionDraftFields: (keys: SubmissionDraftKey[]) => void;
-  openEvidence: (
-    evidenceId: EvidenceId,
-    openedAt?: string | null,
-  ) => Promise<EvidenceMutationResponse>;
+  openEvidence: (evidenceId: EvidenceId) => Promise<EvidenceMutationResponse>;
   flagEvidence: (
     evidenceId: EvidenceId,
     flagStatus: EvidenceMutationResponse["flag_status"],
@@ -538,7 +535,6 @@ export interface AttemptStoreContextValue {
   createInboxReply: (
     threadId: ThreadId,
     replyText: string,
-    submittedAt?: string | null,
   ) => Promise<InboxReplyMutationResponse>;
   updateInboxThreadStatus: (
     threadId: ThreadId,
@@ -755,13 +751,12 @@ export function AttemptStoreProvider({
   }, []);
 
   const openEvidence = useCallback(
-    (evidenceId: EvidenceId, openedAt?: string | null) =>
+    (evidenceId: EvidenceId) =>
       runMutation(
         `Open evidence ${evidenceId}`,
         async (expectedRevision) => {
           const result = await client.openEvidence(attemptId, evidenceId, {
             expected_revision: expectedRevision,
-            opened_at: openedAt,
           });
           return { result, nextRevision: result.revision };
         },
@@ -837,14 +832,13 @@ export function AttemptStoreProvider({
   );
 
   const createInboxReply = useCallback(
-    async (threadId: ThreadId, replyText: string, submittedAt?: string | null) => {
+    async (threadId: ThreadId, replyText: string) => {
       const result = await runMutation(
         `Reply to thread ${threadId}`,
         async (expectedRevision) => {
           const response = await client.createInboxReply(attemptId, threadId, {
             expected_revision: expectedRevision,
             reply_text: replyText,
-            submitted_at: submittedAt,
           });
           return { result: response, nextRevision: response.revision };
         },

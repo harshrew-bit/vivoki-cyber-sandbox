@@ -336,7 +336,6 @@ export interface AttemptHydrationResponse {
 
 export interface OpenEvidenceRequest {
   expected_revision: number;
-  opened_at?: string | null;
 }
 
 export interface SetEvidenceFlagRequest {
@@ -379,7 +378,6 @@ export interface TriageMutationResponse {
 export interface CreateInboxReplyRequest {
   expected_revision: number;
   reply_text: string;
-  submitted_at?: string | null;
 }
 
 export interface InboxReplyMutationResponse {

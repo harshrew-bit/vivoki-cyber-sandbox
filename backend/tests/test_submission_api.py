@@ -801,3 +801,82 @@ def test_default_engine_lease_disposal_is_atomic_with_concurrent_acquire(
     finally:
         monkeypatch.setattr(shared_default_engine, "dispose", orig_dispose)
         shared_default_engine.dispose()
+
+
+def test_http_flag_before_open_cannot_bypass_skill1_and_multi_reply_selects_latest(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.repositories import attempt_repository as repo_mod
+
+    attempt_id = _seed_attempt_with_threads(db_session)
+    ws = f"/api/attempts/{attempt_id}/workspace"
+
+    # Freeze clock to verify server monotonicity preserves real sequence & prevents ties
+    frozen_now = datetime(2026, 11, 18, 11, 0, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(repo_mod, "utcnow", lambda: frozen_now)
+
+    # 1. Flag E1 critical BEFORE opening E1 -> subsequent open cannot be backdated (422)
+    #    and server-timed open strictly follows the flag event, earning 0 pts on S1-A1.
+    r_flag_first = client.put(
+        f"{ws}/evidence/E1/flag",
+        json={"expected_revision": 1, "flag_status": "flagged_critical"},
+    )
+    assert r_flag_first.status_code == 200
+    assert (
+        client.post(
+            f"{ws}/evidence/E1/open",
+            json={"expected_revision": 2, "opened_at": "2020-01-01T00:00:00Z"},
+        ).status_code
+        == 422
+    )
+    r_open_late = client.post(
+        f"{ws}/evidence/E1/open",
+        json={"expected_revision": 2},
+    )
+    assert r_open_late.status_code == 200
+    rev = r_open_late.json()["revision"]
+
+    # Open then flag E2 normally (even under frozen clock, flag gets +1us -> passes S1-A2)
+    r_e2_open = client.post(f"{ws}/evidence/E2/open", json={"expected_revision": rev})
+    assert r_e2_open.status_code == 200
+    r_e2_flag = client.put(
+        f"{ws}/evidence/E2/flag",
+        json={"expected_revision": r_e2_open.json()["revision"], "flag_status": "flagged_critical"},
+    )
+    assert r_e2_flag.status_code == 200
+    rev = r_e2_flag.json()["revision"]
+
+    # 2. Submit multiple replies to dpo_legal under frozen clock: first weak, second full.
+    #    Server monotonicity guarantees strictly increasing timestamps so Skill 3 scores latest.
+    r_rep_1 = client.post(
+        f"{ws}/inbox/dpo_legal/replies",
+        json={"expected_revision": rev, "reply_text": "Initial incomplete note."},
+    )
+    assert r_rep_1.status_code == 201
+    r_rep_2 = client.post(
+        f"{ws}/inbox/dpo_legal/replies",
+        json={"expected_revision": r_rep_1.json()["revision"], "reply_text": _FULL_DPO_REPLY},
+    )
+    assert r_rep_2.status_code == 201
+    rev = r_rep_2.json()["revision"]
+
+    r_sub = client.post(
+        f"/api/attempts/{attempt_id}/submit",
+        json={"expected_revision": rev, "submission": _full_submission_dict()},
+    )
+    assert r_sub.status_code == 200
+    body = r_sub.json()
+
+    s1_items = {item["criterion_id"]: item for item in body["skill_scores"][0]["items"]}
+    assert s1_items["S1-A1"]["awarded_points"] == 0.0
+    assert s1_items["S1-A1"]["passed"] is False
+    assert "before it was opened" in s1_items["S1-A1"]["explanation"]
+    assert s1_items["S1-A2"]["awarded_points"] == 4.0
+    assert s1_items["S1-A2"]["passed"] is True
+
+    s3_items = {item["criterion_id"]: item for item in body["skill_scores"][2]["items"]}
+    assert s3_items["S3-DPO-FACT"]["awarded_points"] == 4.0
+    assert s3_items["S3-DPO-NEXT"]["awarded_points"] == 2.0
+    assert s3_items["S3-DPO-CLAIMS"]["awarded_points"] == 2.0

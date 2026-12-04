@@ -140,7 +140,6 @@ describe("Evidence Vault workspace", () => {
     expect(client.openEvidence).toHaveBeenCalledTimes(1);
     expect(client.openEvidence).toHaveBeenCalledWith(attempt.attempt_id, "E1", {
       expected_revision: 1,
-      opened_at: undefined,
     });
 
     // While server open response is pending, flag controls MUST remain disabled and UI unopened
@@ -394,7 +393,6 @@ describe("Evidence Vault workspace", () => {
     await waitFor(() => {
       expect(client.openEvidence).toHaveBeenCalledWith(attempt.attempt_id, "E7", {
         expected_revision: 1,
-        opened_at: undefined,
       });
       expect(
         screen.getByRole("article", { name: "Evidence detail E7" }),

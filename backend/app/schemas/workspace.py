@@ -31,7 +31,6 @@ class OpenEvidenceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_revision: int = Field(ge=1)
-    opened_at: datetime | None = None
 
 
 class SetEvidenceFlagRequest(BaseModel):
@@ -98,7 +97,6 @@ class CreateInboxReplyRequest(BaseModel):
 
     expected_revision: int = Field(ge=1)
     reply_text: str = Field(min_length=1)
-    submitted_at: datetime | None = None
 
 
 class InboxReplyMutationResponse(BaseModel):

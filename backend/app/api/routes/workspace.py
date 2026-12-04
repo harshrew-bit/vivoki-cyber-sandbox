@@ -55,7 +55,6 @@ def open_evidence(
         attempt_id,
         expected_revision=body.expected_revision,
         evidence_id=evidence_id,
-        opened_at=body.opened_at,
     )
     item = result.record
     return EvidenceMutationResponse(
@@ -178,7 +177,6 @@ def create_inbox_reply(
         expected_revision=body.expected_revision,
         thread_id=thread_id,
         reply_text=body.reply_text,
-        submitted_at=body.submitted_at,
     )
     reply = result.record
     return InboxReplyMutationResponse(

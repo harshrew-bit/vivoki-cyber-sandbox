@@ -1,18 +1,18 @@
 """API tests for the seven workspace endpoints and WorkspaceService delegation."""
 
 import ast
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import inspect
 import uuid
 
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.routes import workspace as workspace_route_mod
 from app.dependencies import get_session_factory, get_workspace_service
 from app.main import create_app
-from app.models import Attempt, InboxThread
+from app.models import Attempt, Event, EvidenceItem, InboxReply, InboxThread
 from app.repositories import WorkspaceMutationResult
 
 
@@ -228,7 +228,7 @@ def test_workspace_routes_delegate_strictly_to_workspace_service(db_engine: Engi
         def __init__(self) -> None:
             self.calls: list[tuple[uuid.UUID, int, str]] = []
 
-        def open_evidence(self, attempt_id: uuid.UUID, *, expected_revision: int, evidence_id: str, opened_at=None):
+        def open_evidence(self, attempt_id: uuid.UUID, *, expected_revision: int, evidence_id: str):
             self.calls.append((attempt_id, expected_revision, evidence_id))
             return WorkspaceMutationResult(attempt_id=attempt_id, revision=expected_revision + 1, record=_FakeItem())
 
@@ -254,3 +254,117 @@ def test_workspace_routes_delegate_strictly_to_workspace_service(db_engine: Engi
     assert resp.status_code == 200
     assert resp.json()["revision"] == 5
     assert spy.calls == [(att_id, 4, "E1")]
+
+
+def test_server_authoritative_timestamps_reject_client_overrides_and_prevent_ties_via_http(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    from app.repositories import attempt_repository as repo_mod
+
+    attempt_id = _seed_attempt(db_session)
+    base = f"/api/attempts/{attempt_id}/workspace"
+
+    # Explicit null, past, and future client timestamps must fail with 422 without mutating revision/DB
+    for bad_ts in (None, "2020-01-01T00:00:00Z", "2099-01-01T00:00:00Z"):
+        r_bad_open = client.post(
+            f"{base}/evidence/E1/open",
+            json={"expected_revision": 1, "opened_at": bad_ts},
+        )
+        assert r_bad_open.status_code == 422
+
+        r_bad_reply = client.post(
+            f"{base}/inbox/dpo_legal/replies",
+            json={
+                "expected_revision": 1,
+                "reply_text": "Attempted override",
+                "submitted_at": bad_ts,
+            },
+        )
+        assert r_bad_reply.status_code == 422
+
+    db_session.rollback()
+    db_session.expire_all()
+    assert db_session.get(Attempt, attempt_id).revision == 1  # type: ignore[union-attr]
+    assert db_session.execute(select(EvidenceItem)).scalars().all() == []
+    assert db_session.execute(select(InboxReply)).scalars().all() == []
+    assert db_session.execute(select(Event)).scalars().all() == []
+    db_session.rollback()
+
+    # Freeze clock to verify API routes advance monotonically and match events
+    frozen_now = datetime(2026, 11, 18, 10, 0, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(repo_mod, "utcnow", lambda: frozen_now)
+
+    r_open_1 = client.post(f"{base}/evidence/E1/open", json={"expected_revision": 1})
+    assert r_open_1.status_code == 200
+    assert datetime.fromisoformat(r_open_1.json()["opened_at"]) == frozen_now
+
+    # Repeat open preserves original opened_at while recording a later evidence_opened event
+    r_open_2 = client.post(f"{base}/evidence/E1/open", json={"expected_revision": 2})
+    assert r_open_2.status_code == 200
+    assert r_open_2.json()["revision"] == 3
+    assert datetime.fromisoformat(r_open_2.json()["opened_at"]) == frozen_now
+
+    # Multiple inbox replies advance monotonically and match event created_at
+    r_rep_1 = client.post(
+        f"{base}/inbox/dpo_legal/replies",
+        json={"expected_revision": 3, "reply_text": "First server-timed reply."},
+    )
+    assert r_rep_1.status_code == 201
+    r_rep_2 = client.post(
+        f"{base}/inbox/dpo_legal/replies",
+        json={"expected_revision": 4, "reply_text": "Second server-timed reply."},
+    )
+    assert r_rep_2.status_code == 201
+    t_rep_1 = datetime.fromisoformat(r_rep_1.json()["submitted_at"])
+    t_rep_2 = datetime.fromisoformat(r_rep_2.json()["submitted_at"])
+    assert t_rep_1 == frozen_now
+    assert t_rep_2 == frozen_now + timedelta(microseconds=1)
+
+    db_session.rollback()
+    db_session.expire_all()
+    open_events = db_session.execute(
+        select(Event)
+        .where(
+            Event.attempt_id == attempt_id,
+            Event.entity_id == "E1",
+            Event.event_type == "evidence_opened",
+        )
+        .order_by(Event.created_at)
+    ).scalars().all()
+    assert [ev.created_at.replace(tzinfo=timezone.utc) for ev in open_events] == [
+        frozen_now,
+        frozen_now + timedelta(microseconds=1),
+    ]
+    reply_events = db_session.execute(
+        select(Event)
+        .where(
+            Event.attempt_id == attempt_id,
+            Event.entity_id == "dpo_legal",
+            Event.event_type == "inbox_reply_submitted",
+        )
+        .order_by(Event.created_at)
+    ).scalars().all()
+    assert [ev.created_at.replace(tzinfo=timezone.utc) for ev in reply_events] == [
+        t_rep_1,
+        t_rep_2,
+    ]
+
+    # Submitted attempts reject both open_evidence and create_inbox_reply with 409
+    att = db_session.get(Attempt, attempt_id)
+    assert att is not None
+    att.submitted_at = datetime.now(timezone.utc)
+    att.status = "submitted"
+    db_session.commit()
+
+    r_sub_open = client.post(f"{base}/evidence/E2/open", json={"expected_revision": 5})
+    assert r_sub_open.status_code == 409
+    assert r_sub_open.json()["code"] == "attempt_already_submitted"
+
+    r_sub_reply = client.post(
+        f"{base}/inbox/dpo_legal/replies",
+        json={"expected_revision": 5, "reply_text": "Too late"},
+    )
+    assert r_sub_reply.status_code == 409
+    assert r_sub_reply.json()["code"] == "attempt_already_submitted"

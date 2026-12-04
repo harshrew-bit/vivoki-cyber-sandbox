@@ -261,7 +261,6 @@ describe("Stakeholder Inbox workspace", () => {
       {
         expected_revision: 1,
         reply_text: "Verified initial DPO summary.",
-        submitted_at: undefined,
       },
     );
     expect(sendButton).toBeDisabled();

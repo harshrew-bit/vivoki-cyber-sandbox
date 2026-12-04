@@ -87,7 +87,7 @@ describe("AttemptStore & SerializedRevisionQueue", () => {
     let p2!: Promise<EvidenceMutationResponse>;
 
     act(() => {
-      p1 = latestCtx.openEvidence("E1", "2026-11-18T09:25:00Z");
+      p1 = latestCtx.openEvidence("E1");
       p2 = latestCtx.flagEvidence("E1", "flagged_critical");
     });
 
