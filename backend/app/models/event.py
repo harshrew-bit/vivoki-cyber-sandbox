@@ -15,7 +15,12 @@ import uuid
 from sqlalchemy import DateTime, ForeignKey, Index, JSON, String, Uuid, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.models.base import Base, UUIDPrimaryKeyMixin, utcnow
+from app.models.base import (
+    Base,
+    UUIDPrimaryKeyMixin,
+    assert_attempt_mutable_via_connection,
+    utcnow,
+)
 
 if TYPE_CHECKING:
     from app.models.attempt import Attempt
@@ -46,6 +51,16 @@ class Event(UUIDPrimaryKeyMixin, Base):
     )
 
     attempt: Mapped["Attempt"] = relationship(back_populates="events")
+
+
+@event.listens_for(Event, "before_insert")
+def _protect_submitted_attempt_event_insert(
+    _mapper: Any,
+    connection: Any,
+    target: Event,
+) -> None:
+    """Block inserting new events onto an already-submitted attempt via ORM."""
+    assert_attempt_mutable_via_connection(connection, target.attempt_id)
 
 
 @event.listens_for(Event, "before_update")

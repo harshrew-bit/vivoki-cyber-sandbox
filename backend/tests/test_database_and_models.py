@@ -837,3 +837,50 @@ def test_scoring_child_models_insert_protection_for_submitted_attempts(db_sessio
     with pytest.raises(ValueError, match="submitted attempt"):
         db_session.commit()
     db_session.rollback()
+
+
+def test_event_before_insert_submitted_attempt_protection(db_session: Session) -> None:
+    attempt = Attempt()
+    db_session.add(attempt)
+    db_session.commit()
+
+    # Inserting an Event into an in_progress attempt succeeds
+    ev_draft = Event(
+        attempt_id=attempt.id,
+        event_type="evidence_opened",
+        entity_type="evidence",
+        entity_id="E1",
+        payload={"evidence_id": "E1"},
+    )
+    db_session.add(ev_draft)
+    db_session.flush()
+
+    # Final attempt_submitted event inserted while still in_progress succeeds before transition
+    ev_submit = Event(
+        attempt_id=attempt.id,
+        event_type="attempt_submitted",
+        entity_type="attempt",
+        entity_id=str(attempt.id),
+        payload={"revision": 2},
+    )
+    db_session.add(ev_submit)
+    db_session.flush()
+
+    attempt.submitted_at = datetime.now(timezone.utc)
+    attempt.status = "submitted"
+    attempt.revision = 2
+    db_session.commit()
+
+    # Subsequent ORM Event insert onto the submitted attempt must fail with ValueError
+    db_session.add(
+        Event(
+            attempt_id=attempt.id,
+            event_type="evidence_opened",
+            entity_type="evidence",
+            entity_id="E2",
+            payload={"evidence_id": "E2"},
+        )
+    )
+    with pytest.raises(ValueError, match="submitted attempt"):
+        db_session.commit()
+    db_session.rollback()
