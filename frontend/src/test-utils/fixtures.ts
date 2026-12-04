@@ -69,7 +69,88 @@ export function makeScenarioFixture(): CandidateScenarioResponse {
         title: "Cloud storage bucket policy change",
         source_system: "Cloud Storage Policy Engine (acme-kyc-prod)",
         timestamp_utc: "2026-11-18T08:31:19Z",
-        content_markdown: "Sample sanitized event details.",
+        content_markdown: `# Evidence E1 — Cloud Storage Bucket Policy Change
+
+## Technical Details
+
+| Field | Value |
+|---|---|
+| Target Bucket | \`arn:aws:s3:::acme-kyc-prod\` |
+| Region | \`eu-west-1\` |
+
+- Policy updated to \`AllowPublicReadForExportTest\`
+
+\`\`\`json
+{
+  "Effect": "Allow",
+  "Principal": "*"
+}
+\`\`\`
+
+<script>window.__xssExecuted = true;</script>`,
+      },
+      {
+        id: "E2",
+        title: "Cloud audit logs",
+        source_system: "CloudAudit (eu-west-1)",
+        timestamp_utc: "2026-11-18T08:31:19Z",
+        content_markdown: "## Audit Log Excerpt\n\n- Recorded `PutBucketPolicy` by `d.okafor`.",
+      },
+      {
+        id: "E3",
+        title: "Storage access logs",
+        source_system: "Object Storage Server Access Logs (acme-kyc-prod)",
+        timestamp_utc: "2026-11-18T08:47:05Z",
+        content_markdown: "## Access Summary\n\n- External IP `185.220.101.47` executed `1,284` reads.",
+      },
+      {
+        id: "E4",
+        title: "DLP alert concerning public AI-tool usage",
+        source_system: "Endpoint DLP (corp-win11-erostova-12)",
+        timestamp_utc: "2026-11-18T08:58:33Z",
+        content_markdown: "## DLP Alert\n\n- Pasted 312 CSV rows into `chatprompt.ai`.",
+      },
+      {
+        id: "E5",
+        title: "Customer export metadata",
+        source_system: "Internal Reporting & ETL Catalog",
+        timestamp_utc: "2026-11-17T17:05:12Z",
+        content_markdown: "## Export Metadata\n\n- Export `kyc_onboarding_export_20261117.csv` created.",
+      },
+      {
+        id: "E6",
+        title: "Identity and access information",
+        source_system: "IAM & Corporate Directory",
+        timestamp_utc: "2026-11-18T09:15:00Z",
+        content_markdown: "## Directory Snapshot\n\n- Verified roles and VPN egress CIDRs.",
+      },
+      {
+        id: "E7",
+        title: "Internal security and incident-response policy",
+        source_system: "Corporate Governance Repository (POL-IR-004)",
+        timestamp_utc: "2026-06-01T00:00:00Z",
+        content_markdown: "## Policy POL-IR-004\n\n- Mandatory escalation within 1 hour.",
+      },
+      {
+        id: "E8",
+        title: "Travel ticket and authentication context",
+        source_system: "Corporate Travel & Identity Provider (IDP-ALT-4419)",
+        timestamp_utc: "2026-11-18T08:02:11Z",
+        content_markdown: "## Travel Verification\n\n- Confirmed authorized trip to Lisbon.",
+      },
+      {
+        id: "E9",
+        title: "Legitimate nightly backup transfer",
+        source_system: "Storage Transfer & Backup Audit",
+        timestamp_utc: "2026-11-18T02:00:04Z",
+        content_markdown: "## Nightly Backup\n\n- Scheduled snapshot copy to `eu-central-1`.",
+      },
+      {
+        id: "E10",
+        title: "Edge WAF authentication anomaly alert",
+        source_system: "Edge Web Application Firewall (WAF-ALT-2026-8831)",
+        timestamp_utc: "2026-11-18T08:55:19Z",
+        content_markdown: "## WAF Block\n\n- Blocked credential-stuffing probes with HTTP 403.",
       },
     ],
     fact_vs_assumption_statements: [

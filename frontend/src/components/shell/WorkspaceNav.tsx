@@ -1,12 +1,20 @@
 import React from "react";
-import { FileSearch, Inbox, ShieldAlert, ClipboardCheck, LayoutList } from "lucide-react";
+import {
+  FileSearch,
+  Inbox,
+  ShieldAlert,
+  ClipboardCheck,
+  LayoutList,
+} from "lucide-react";
+
+export type ActiveWorkspaceSection = "overview" | "evidence";
 
 export interface WorkspaceSectionDescriptor {
-  id: "overview" | "evidence" | "triage" | "inbox" | "summary";
+  id: ActiveWorkspaceSection | "triage" | "inbox" | "summary";
   label: string;
   description: string;
   phaseNote: string;
-  active?: boolean;
+  implemented: boolean;
 }
 
 const WORKSPACE_SECTIONS: WorkspaceSectionDescriptor[] = [
@@ -14,32 +22,38 @@ const WORKSPACE_SECTIONS: WorkspaceSectionDescriptor[] = [
     id: "overview",
     label: "Incident Briefing",
     description: "Scenario mandate, attempt telemetry, and workspace readiness.",
-    phaseNote: "Active",
-    active: true,
+    phaseNote: "Available",
+    implemented: true,
   },
   {
     id: "evidence",
     label: "Evidence Vault",
-    description: "Inspect 10 cloud telemetry artifacts, flag key evidence, and log notes.",
-    phaseNote: "Upcoming",
+    description:
+      "Inspect 10 cloud telemetry artifacts, flag critical findings, and log notes.",
+    phaseNote: "Available",
+    implemented: true,
   },
   {
     id: "triage",
     label: "Triage Workspace",
     description: "Classify findings, assign severity, and align evidence.",
     phaseNote: "Upcoming",
+    implemented: false,
   },
   {
     id: "inbox",
     label: "Stakeholder Inbox",
     description: "Review legal, engineering, and executive threads and compose replies.",
     phaseNote: "Upcoming",
+    implemented: false,
   },
   {
     id: "summary",
     label: "Assessment Summary",
-    description: "Finalize containment ordering, regulatory posture, and final submission.",
+    description:
+      "Finalize containment ordering, regulatory posture, and final submission.",
     phaseNote: "Upcoming",
+    implemented: false,
   },
 ];
 
@@ -59,7 +73,15 @@ function renderIcon(id: WorkspaceSectionDescriptor["id"]) {
   }
 }
 
-export function WorkspaceNav() {
+export interface WorkspaceNavProps {
+  activeSection?: ActiveWorkspaceSection;
+  onSelectSection?: (section: ActiveWorkspaceSection) => void;
+}
+
+export function WorkspaceNav({
+  activeSection = "overview",
+  onSelectSection,
+}: WorkspaceNavProps) {
   return (
     <nav
       aria-label="Assessment workspaces"
@@ -70,12 +92,51 @@ export function WorkspaceNav() {
           Investigation Modules
         </h2>
         <span className="font-mono text-[11px] text-[var(--cv-ink-muted)]">
-          Shell Foundation
+          Workspace Nav
         </span>
       </div>
       <ul className="space-y-1.5">
         {WORKSPACE_SECTIONS.map((section) => {
-          const isCurrent = Boolean(section.active);
+          const isCurrent = section.id === activeSection;
+          const badgeText = isCurrent ? "Active" : section.phaseNote;
+
+          if (section.implemented && onSelectSection) {
+            const target = section.id as ActiveWorkspaceSection;
+            return (
+              <li key={section.id}>
+                <button
+                  type="button"
+                  aria-current={isCurrent ? "page" : undefined}
+                  onClick={() => onSelectSection(target)}
+                  className={`w-full rounded-[var(--cv-radius-sm)] border px-3 py-2.5 text-left ${
+                    isCurrent
+                      ? "border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)]"
+                      : "border-transparent bg-[var(--cv-surface-paper)] hover:border-[var(--cv-border)] hover:bg-[var(--cv-surface-elevated)]/70"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-sm font-medium text-[var(--cv-ink-primary)]">
+                      {renderIcon(section.id)}
+                      <span>{section.label}</span>
+                    </span>
+                    <span
+                      className={`rounded-[var(--cv-radius-sm)] border px-1.5 py-0.5 font-mono text-[11px] ${
+                        isCurrent
+                          ? "border-[var(--cv-border-strong)] bg-[var(--cv-surface-subtle)] text-[var(--cv-ink-primary)]"
+                          : "border-[var(--cv-border)] bg-[var(--cv-surface-paper)] text-[var(--cv-ink-secondary)]"
+                      }`}
+                    >
+                      {badgeText}
+                    </span>
+                  </div>
+                  <p className="mt-1 pl-6 text-xs leading-relaxed text-[var(--cv-ink-secondary)]">
+                    {section.description}
+                  </p>
+                </button>
+              </li>
+            );
+          }
+
           return (
             <li
               key={section.id}
@@ -98,7 +159,7 @@ export function WorkspaceNav() {
                       : "border-[var(--cv-border)] bg-[var(--cv-surface-paper)] text-[var(--cv-ink-muted)]"
                   }`}
                 >
-                  {section.phaseNote}
+                  {badgeText}
                 </span>
               </div>
               <p className="mt-1 pl-6 text-xs leading-relaxed text-[var(--cv-ink-secondary)]">
