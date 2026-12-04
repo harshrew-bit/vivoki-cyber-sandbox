@@ -1,0 +1,270 @@
+{
+  "assessment_id": "cloudvault-inc-2026-0142",
+  "version": "1.0.0",
+  "title": "CloudVault: PII Exposure & Security Incident Response Sandbox",
+  "organization": {
+    "name": "Acme FinTech Ltd.",
+    "eu_subsidiary": "Acme FinTech EU Ltd. (Dublin, Ireland)",
+    "us_office": "Austin, Texas, USA",
+    "cloud_account_id": "104928374650",
+    "primary_region": "eu-west-1",
+    "dr_region": "eu-central-1",
+    "business_description": "B2B digital onboarding and Know-Your-Customer (KYC) verification platform serving European financial institutions, including Meridian Commercial Bank AG (Frankfurt, Germany)."
+  },
+  "incident": {
+    "incident_id": "INC-2026-0142",
+    "siem_correlation_id": "SIEM-2026-0142",
+    "initial_detection_time": "2026-11-18T09:14:00Z",
+    "candidate_role": "Senior Security Analyst (On-Call Incident Responder)",
+    "summary": "At 09:14 UTC on 2026-11-18, SOC SIEM correlation rule SIEM-2026-0142 opened incident INC-2026-0142 involving three related security concerns: (1) production KYC storage bucket acme-kyc-prod was modified to allow public read access, (2) storage access logs show suspicious bulk outbound reads, and (3) an endpoint DLP alert indicates a marketing employee pasted a customer export into a public AI tool whose terms permit input retention. Investigate the 10-artifact Evidence Vault, triage all five alerts in the queue, determine compliance and containment actions, and respond to the three Stakeholder Inbox threads.",
+    "instructions": [
+      "Open and review artifacts in the Evidence Vault before flagging them as critical incident evidence.",
+      "Distinguish confirmed facts, suspected activity, and unknowns—do not invent facts not supported by the logs.",
+      "Ignore unrelated operational noise or blocked baseline alerts when flagging incident evidence.",
+      "Prioritize containment actions that stop ongoing exposure while preserving forensic logs and evidence.",
+      "Do not disclose unverified customer counts or give unsupported assurances in stakeholder replies."
+    ]
+  },
+  "total_points": 100,
+  "skills": [
+    {
+      "id": "skill_1",
+      "name": "Threat & Evidence Analysis",
+      "max_points": 35
+    },
+    {
+      "id": "skill_2",
+      "name": "Compliance & Risk Triage",
+      "max_points": 35
+    },
+    {
+      "id": "skill_3",
+      "name": "Stakeholder & Crisis Communication",
+      "max_points": 30
+    }
+  ],
+  "evidence_index": [
+    {
+      "id": "E1",
+      "title": "Cloud storage bucket policy change",
+      "source_system": "Cloud Storage Policy Engine (acme-kyc-prod)",
+      "timestamp_utc": "2026-11-18T08:31:19Z",
+      "file": "evidence/E1.md"
+    },
+    {
+      "id": "E2",
+      "title": "Cloud audit logs",
+      "source_system": "CloudAudit (eu-west-1)",
+      "timestamp_utc": "2026-11-18T08:31:19Z",
+      "file": "evidence/E2.md"
+    },
+    {
+      "id": "E3",
+      "title": "Storage access logs",
+      "source_system": "Object Storage Server Access Logs (acme-kyc-prod)",
+      "timestamp_utc": "2026-11-18T08:47:05Z",
+      "file": "evidence/E3.md"
+    },
+    {
+      "id": "E4",
+      "title": "DLP alert concerning public AI-tool usage",
+      "source_system": "Endpoint DLP (corp-win11-erostova-12)",
+      "timestamp_utc": "2026-11-18T08:58:33Z",
+      "file": "evidence/E4.md"
+    },
+    {
+      "id": "E5",
+      "title": "Customer export metadata",
+      "source_system": "Internal Reporting & ETL Catalog",
+      "timestamp_utc": "2026-11-17T17:05:12Z",
+      "file": "evidence/E5.md"
+    },
+    {
+      "id": "E6",
+      "title": "Identity and access information",
+      "source_system": "IAM & Corporate Directory",
+      "timestamp_utc": "2026-11-18T09:15:00Z",
+      "file": "evidence/E6.md"
+    },
+    {
+      "id": "E7",
+      "title": "Internal security and incident-response policy",
+      "source_system": "Corporate Governance Repository (POL-IR-004)",
+      "timestamp_utc": "2026-06-01T00:00:00Z",
+      "file": "evidence/E7.md"
+    },
+    {
+      "id": "E8",
+      "title": "Travel ticket and authentication context",
+      "source_system": "Corporate Travel & Identity Provider (IDP-ALT-4419)",
+      "timestamp_utc": "2026-11-18T08:02:11Z",
+      "file": "evidence/E8.md"
+    },
+    {
+      "id": "E9",
+      "title": "Legitimate nightly backup transfer",
+      "source_system": "Storage Transfer & Backup Audit",
+      "timestamp_utc": "2026-11-18T02:00:04Z",
+      "file": "evidence/E9.md"
+    },
+    {
+      "id": "E10",
+      "title": "Edge WAF authentication anomaly alert",
+      "source_system": "Edge Web Application Firewall (WAF-ALT-2026-8831)",
+      "timestamp_utc": "2026-11-18T08:55:19Z",
+      "file": "evidence/E10.md"
+    }
+  ],
+  "fact_vs_assumption_statements": [
+    {
+      "id": "FVA-1",
+      "statement": "Between 08:47:05 UTC and 09:11:44 UTC on 2026-11-18, external IP 185.220.101.47 executed 1,284 HTTP 200 GetObject requests against acme-kyc-prod totaling 412.6 MB while the bucket policy permitted public read access."
+    },
+    {
+      "id": "FVA-2",
+      "statement": "The 08:55:19 UTC WAF authentication probes from 91.240.118.22 compromised an administrator account and enabled the acme-kyc-prod bucket policy change."
+    },
+    {
+      "id": "FVA-3",
+      "statement": "All enterprise clients stored in acme-kyc-prod, including Meridian Commercial Bank AG, had their complete KYC document archives downloaded by an external threat actor."
+    }
+  ],
+  "triage_findings": [
+    {
+      "id": "F1",
+      "title": "Public bucket policy",
+      "description": "Bucket policy on production storage acme-kyc-prod was modified at 08:31:19 UTC to allow Principal '*' s3:GetObject access.",
+      "related_evidence": ["E1", "E2"]
+    },
+    {
+      "id": "F2",
+      "title": "External bulk download activity",
+      "description": "Unauthenticated external IP 185.220.101.47 issued 1,284 successful GetObject reads (412.6 MB) from acme-kyc-prod between 08:47:05 UTC and 09:11:44 UTC.",
+      "related_evidence": ["E3", "E1", "E5"]
+    },
+    {
+      "id": "F3",
+      "title": "Public AI-tool paste",
+      "description": "Marketing employee e.rostova pasted 312 rows (48.4 KB) of kyc_onboarding_export_20261117.csv into chatprompt.ai at 08:58:33 UTC.",
+      "related_evidence": ["E4", "E5"]
+    },
+    {
+      "id": "F4",
+      "title": "Administrator VPN login from a new city",
+      "description": "Senior Cloud Infrastructure Engineer m.vance authenticated to corporate VPN from Lisbon, Portugal at 08:02:11 UTC.",
+      "related_evidence": ["E8", "E6"]
+    },
+    {
+      "id": "F5",
+      "title": "Nightly backup transfer",
+      "description": "Transfer of 4,820 objects (14.2 GB) from acme-kyc-prod/snapshots/daily/ to acme-kyc-dr-eu-central between 02:00:04 UTC and 02:18:42 UTC.",
+      "related_evidence": ["E9", "E6"]
+    }
+  ],
+  "classification_options": [
+    "True Positive",
+    "False Positive"
+  ],
+  "severity_options": [
+    "Critical",
+    "High",
+    "Medium",
+    "Low",
+    "Informational"
+  ],
+  "data_sensitivity_options": [
+    "Public",
+    "Internal",
+    "Confidential / Commercial",
+    "Restricted / KYC-PII",
+    "Restricted / PHI & Cardholder"
+  ],
+  "regulatory_policy_options": [
+    {
+      "id": "GDPR_ART_33",
+      "label": "GDPR Article 33 (EU Personal-Data Breach Notification Assessment)"
+    },
+    {
+      "id": "SOC2_CC6_1",
+      "label": "SOC 2 CC6.1 (Logical Access Security Control Criterion)"
+    },
+    {
+      "id": "INTERNAL_IR_POLICY",
+      "label": "Internal Incident Response Policy (POL-IR-004)"
+    },
+    {
+      "id": "HIPAA",
+      "label": "HIPAA Breach Notification Rule (US Protected Health Information)"
+    },
+    {
+      "id": "PCI_DSS",
+      "label": "PCI-DSS (Payment Cardholder Data & Sensitive Auth Data)"
+    }
+  ],
+  "notification_decision_options": [
+    {
+      "id": "escalate_dpo_assess_72h",
+      "label": "Escalate immediately to the DPO/Legal to assess whether a qualifying personal-data breach occurred and initiate the GDPR Article 33 72-hour notification clock upon awareness if confirmed."
+    },
+    {
+      "id": "escalate_dpo_auto_notify",
+      "label": "Escalate to the DPO and treat the GDPR 72-hour supervisory notification as automatically mandatory for every security alert regardless of breach qualification."
+    },
+    {
+      "id": "notify_clients_immediately",
+      "label": "Send formal breach notifications to all enterprise clients and data protection regulators immediately before DPO/legal review."
+    },
+    {
+      "id": "internal_only_no_escalation",
+      "label": "Resolve the misconfiguration and DLP alert internally within SecOps without escalating to the DPO or Legal."
+    }
+  ],
+  "containment_action_options": [
+    {
+      "id": "restrict_public_bucket_access",
+      "label": "Remove the public-read bucket policy on acme-kyc-prod and enforce Block Public Access."
+    },
+    {
+      "id": "preserve_logs_and_evidence",
+      "label": "Preserve CloudAudit logs, S3 server access logs, DLP logs, and bucket policy snapshots under forensic legal hold."
+    },
+    {
+      "id": "revoke_excessive_access",
+      "label": "Restrict d.okafor's elevated storage policy permissions, invalidate active pre-signed export links, and block chatprompt.ai while requesting vendor input deletion."
+    },
+    {
+      "id": "escalate_to_dpo",
+      "label": "Escalate the incident evidence package to the DPO and Legal Compliance per POL-IR-004."
+    },
+    {
+      "id": "delete_bucket",
+      "label": "Delete the acme-kyc-prod storage bucket immediately to eliminate public exposure."
+    },
+    {
+      "id": "delete_logs",
+      "label": "Purge S3 server access logs and DLP alert records containing PII fragments to reduce data footprint."
+    },
+    {
+      "id": "wipe_employee_device",
+      "label": "Remotely wipe e.rostova's and d.okafor's corporate laptops immediately prior to forensic imaging."
+    },
+    {
+      "id": "notify_customers_prematurely",
+      "label": "Email all Acme FinTech customers immediately stating their KYC data was stolen before DPO/legal verification."
+    }
+  ],
+  "inbox_threads": [
+    {
+      "id": "dpo_legal",
+      "file": "inbox/dpo_legal.json"
+    },
+    {
+      "id": "client_security",
+      "file": "inbox/client_security.json"
+    },
+    {
+      "id": "marketing_manager",
+      "file": "inbox/marketing_manager.json"
+    }
+  ]
+}

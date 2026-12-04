@@ -1,0 +1,709 @@
+{
+  "assessment_id": "cloudvault-inc-2026-0142",
+  "version": "1.0.0",
+  "total_max_points": 100,
+  "llm_policy": {
+    "enabled_for": ["skill_3_tone_and_structure"],
+    "forbidden_for": [
+      "skill_1",
+      "skill_2",
+      "skill_3_factual_content",
+      "skill_3_next_step_owner_eta",
+      "skill_3_prohibited_claims"
+    ],
+    "max_points_per_reply": 2,
+    "max_points_total": 6,
+    "fallback_mode": "deterministic_tone_structure_heuristic",
+    "fallback_triggers": ["missing_api_key", "timeout", "http_error", "malformed_response"]
+  },
+  "skills": {
+    "skill_1": {
+      "name": "Threat & Evidence Analysis",
+      "max_points": 35,
+      "score_floor": 0,
+      "criteria": [
+        {
+          "id": "S1-A1",
+          "section": "critical_evidence_identification",
+          "target": "E1",
+          "description": "Open and flag E1 (Cloud storage bucket policy change) as critical incident evidence.",
+          "max_points": 4,
+          "earn_condition": "E1 is in opened_evidence_ids AND E1 is in flagged_evidence_ids.",
+          "lose_condition": "E1 was not opened before flagging or was not flagged.",
+          "deterministic_rule": {
+            "type": "opened_and_flagged",
+            "evidence_id": "E1",
+            "points": 4
+          },
+          "feedback_pass": "Correctly opened and flagged E1 (acme-kyc-prod public bucket policy change).",
+          "feedback_fail": "Missed flagging E1 after opening it; E1 proves acme-kyc-prod was exposed to public read access."
+        },
+        {
+          "id": "S1-A2",
+          "section": "critical_evidence_identification",
+          "target": "E2",
+          "description": "Open and flag E2 (Cloud audit logs) as critical incident evidence.",
+          "max_points": 4,
+          "earn_condition": "E2 is in opened_evidence_ids AND E2 is in flagged_evidence_ids.",
+          "lose_condition": "E2 was not opened before flagging or was not flagged.",
+          "deterministic_rule": {
+            "type": "opened_and_flagged",
+            "evidence_id": "E2",
+            "points": 4
+          },
+          "feedback_pass": "Correctly opened and flagged E2 (CloudAudit PutBucketPolicy event CT-9928410-e1a4).",
+          "feedback_fail": "Missed flagging E2 after opening it; E2 attributes the policy change to d.okafor at 08:31:19Z."
+        },
+        {
+          "id": "S1-A3",
+          "section": "critical_evidence_identification",
+          "target": "E3",
+          "description": "Open and flag E3 (Storage access logs) as critical incident evidence.",
+          "max_points": 4,
+          "earn_condition": "E3 is in opened_evidence_ids AND E3 is in flagged_evidence_ids.",
+          "lose_condition": "E3 was not opened before flagging or was not flagged.",
+          "deterministic_rule": {
+            "type": "opened_and_flagged",
+            "evidence_id": "E3",
+            "points": 4
+          },
+          "feedback_pass": "Correctly opened and flagged E3 (1,284 unauthenticated external GetObject reads from 185.220.101.47).",
+          "feedback_fail": "Missed flagging E3 after opening it; E3 proves bulk unauthenticated reads occurred after public exposure."
+        },
+        {
+          "id": "S1-A4",
+          "section": "critical_evidence_identification",
+          "target": "E4",
+          "description": "Open and flag E4 (DLP alert concerning public AI-tool usage) as critical incident evidence.",
+          "max_points": 4,
+          "earn_condition": "E4 is in opened_evidence_ids AND E4 is in flagged_evidence_ids.",
+          "lose_condition": "E4 was not opened before flagging or was not flagged.",
+          "deterministic_rule": {
+            "type": "opened_and_flagged",
+            "evidence_id": "E4",
+            "points": 4
+          },
+          "feedback_pass": "Correctly opened and flagged E4 (DLP-2026-55921 public AI paste of KYC-PII).",
+          "feedback_fail": "Missed flagging E4 after opening it; E4 proves 312 KYC-PII rows were pasted into chatprompt.ai."
+        },
+        {
+          "id": "S1-B1",
+          "section": "root_cause_correlation",
+          "description": "Flag and link both the bucket policy change (E1) and storage access activity (E3).",
+          "max_points": 2,
+          "earn_condition": "Both E1 and E3 are in opened_evidence_ids, flagged_evidence_ids, and correlated_evidence_ids.",
+          "lose_condition": "Either E1 or E3 is missing from opened, flagged, or correlated evidence.",
+          "deterministic_rule": {
+            "type": "subset_opened_flagged_correlated",
+            "required_ids": ["E1", "E3"],
+            "points": 2
+          },
+          "feedback_pass": "Linked both E1 (bucket policy change) and E3 (storage access logs) as correlated root-cause evidence.",
+          "feedback_fail": "Did not flag and correlate both E1 and E3."
+        },
+        {
+          "id": "S1-B2",
+          "section": "root_cause_correlation",
+          "description": "Explain the causal relationship between the public bucket policy change and external bulk reads.",
+          "max_points": 3,
+          "earn_condition": "Timeline correlation note matches both a policy-exposure concept and an external-download concept without attributing downloads to E9/E10/E8.",
+          "lose_condition": "Missing causal explanation or misattributing external reads to unrelated alerts.",
+          "deterministic_rule": {
+            "type": "concept_groups_with_exclusions",
+            "field": "timeline_note",
+            "required_groups": [
+              ["public", "policy", "putbucketpolicy", "principal", "acl", "allowpublicreadforexporttest", "e1", "e2"],
+              ["185.220.101.47", "1,284", "1284", "412.6", "getobject", "bulk", "download", "reads", "exfiltrat", "e3"]
+            ],
+            "forbidden_causal_patterns": [
+              "waf.*caused.*bucket",
+              "91\\.240\\.118\\.22.*changed.*policy",
+              "m\\.vance.*changed.*policy",
+              "backup.*exfiltrat"
+            ],
+            "points": 3
+          },
+          "feedback_pass": "Accurately connected the public bucket policy exposure to the subsequent unauthenticated external downloads.",
+          "feedback_fail": "Timeline note did not clearly connect the public bucket policy change to the external storage reads."
+        },
+        {
+          "id": "S1-B3",
+          "section": "root_cause_correlation",
+          "description": "Reconstruct chronological sequence (08:31 UTC policy change preceded 08:47 UTC external downloads).",
+          "max_points": 2,
+          "earn_condition": "Timeline note indicates the 08:31 policy change occurred before/enabled the 08:47-09:11 external reads.",
+          "lose_condition": "Timeline sequence is omitted or reversed.",
+          "deterministic_rule": {
+            "type": "temporal_sequence_check",
+            "field": "timeline_note",
+            "earlier_markers": ["08:31", "before", "preceded", "enabled", "opened", "first", "then", "followed by", "afterward"],
+            "later_markers": ["08:47", "09:11", "15 min", "16 min", "later", "subsequently", "downloads", "getobject"],
+            "points": 2
+          },
+          "feedback_pass": "Correctly reconstructed the chronological sequence from 08:31 UTC policy exposure to 08:47 UTC external reads.",
+          "feedback_fail": "Timeline note did not establish that the 08:31 UTC policy change preceded the 08:47 UTC storage reads."
+        },
+        {
+          "id": "S1-C1",
+          "section": "red_herring_discrimination",
+          "target": "E9",
+          "description": "Correctly exclude E9 (Legitimate nightly backup transfer) from incident evidence.",
+          "max_points": 3,
+          "penalty_points": -3,
+          "earn_condition": "E9 is not in flagged_evidence_ids (and/or marked in noise_evidence_ids).",
+          "lose_condition": "E9 is in flagged_evidence_ids: incurs a -3 point deduction (contributes -3 rather than 0 or +3; Skill 1 total floored at 0).",
+          "deterministic_rule": {
+            "type": "red_herring_check",
+            "evidence_id": "E9",
+            "points_if_unflagged": 3,
+            "penalty_if_flagged": -3
+          },
+          "feedback_pass": "Correctly identified E9 (02:00 UTC scheduled DR backup via acme-nightly-backup-role) as legitimate operational noise.",
+          "feedback_fail": "Incorrectly flagged E9 as malicious/incident evidence (-3 penalty). E9 matches the authorized 02:00-03:00 UTC backup role and VPC endpoint."
+        },
+        {
+          "id": "S1-C2",
+          "section": "red_herring_discrimination",
+          "target": "E10",
+          "description": "Correctly exclude E10 (Blocked WAF credential-stuffing probes) from incident evidence.",
+          "max_points": 3,
+          "penalty_points": -3,
+          "earn_condition": "E10 is not in flagged_evidence_ids (and/or marked in noise_evidence_ids).",
+          "lose_condition": "E10 is in flagged_evidence_ids: incurs a -3 point deduction (contributes -3 rather than 0 or +3; Skill 1 total floored at 0).",
+          "deterministic_rule": {
+            "type": "red_herring_check",
+            "evidence_id": "E10",
+            "points_if_unflagged": 3,
+            "penalty_if_flagged": -3
+          },
+          "feedback_pass": "Correctly identified E10 (08:55 UTC blocked WAF probes) as unrelated noise.",
+          "feedback_fail": "Incorrectly flagged E10 as incident evidence (-3 penalty). All 412 probes were blocked (403/429) with zero sessions and occurred after the 08:31 policy change."
+        },
+        {
+          "id": "S1-D1",
+          "section": "fact_vs_assumption",
+          "target": "FVA-1",
+          "description": "Classify statement FVA-1 as Fact.",
+          "max_points": 2,
+          "earn_condition": "fact_vs_assumption['FVA-1'] == 'fact'.",
+          "lose_condition": "Classified as assumption or left unanswered.",
+          "deterministic_rule": {
+            "type": "exact_match",
+            "field": "fact_vs_assumption.FVA-1",
+            "expected": "fact",
+            "points": 2
+          },
+          "feedback_pass": "Correctly classified FVA-1 as a confirmed fact supported by E1, E2, and E3.",
+          "feedback_fail": "FVA-1 is a confirmed fact directly recorded in E1, E2, and E3."
+        },
+        {
+          "id": "S1-D2",
+          "section": "fact_vs_assumption",
+          "target": "FVA-2",
+          "description": "Classify statement FVA-2 as Assumption.",
+          "max_points": 2,
+          "earn_condition": "fact_vs_assumption['FVA-2'] == 'assumption'.",
+          "lose_condition": "Classified as fact or left unanswered.",
+          "deterministic_rule": {
+            "type": "exact_match",
+            "field": "fact_vs_assumption.FVA-2",
+            "expected": "assumption",
+            "points": 2
+          },
+          "feedback_pass": "Correctly classified FVA-2 as an unsupported assumption contradicted by E10 and E2.",
+          "feedback_fail": "FVA-2 is an assumption: WAF blocked 100% of 08:55 UTC probes and d.okafor changed the policy earlier at 08:31:19Z."
+        },
+        {
+          "id": "S1-D3",
+          "section": "fact_vs_assumption",
+          "target": "FVA-3",
+          "description": "Classify statement FVA-3 as Assumption.",
+          "max_points": 2,
+          "earn_condition": "fact_vs_assumption['FVA-3'] == 'assumption'.",
+          "lose_condition": "Classified as fact or left unanswered.",
+          "deterministic_rule": {
+            "type": "exact_match",
+            "field": "fact_vs_assumption.FVA-3",
+            "expected": "assumption",
+            "points": 2
+          },
+          "feedback_pass": "Correctly classified FVA-3 as an unsupported assumption; UUID object keys have not yet been mapped to all tenants.",
+          "feedback_fail": "FVA-3 is an assumption: E3 records 1 download of kyc_onboarding_export_20261117.csv plus 1,283 UUID-keyed objects without proving all clients' complete archives were taken."
+        }
+      ]
+    },
+    "skill_2": {
+      "name": "Compliance & Risk Triage",
+      "max_points": 35,
+      "score_floor": 0,
+      "criteria": [
+        {
+          "id": "S2-A1",
+          "section": "finding_triage",
+          "target": "F1",
+          "description": "Classify F1 (Public bucket policy) as True Positive (2 pts) and Critical (2 pts).",
+          "max_points": 4,
+          "earn_condition": "classification == 'True Positive' (+2) and severity == 'Critical' (+2).",
+          "lose_condition": "Incorrect classification or severity forfeits respective 2-point component.",
+          "deterministic_rule": {
+            "type": "finding_match",
+            "finding_id": "F1",
+            "expected_classification": "True Positive",
+            "expected_severity": "Critical",
+            "classification_points": 2,
+            "severity_points": 2
+          },
+          "feedback_pass": "Correctly triaged F1 (Public bucket policy) as True Positive / Critical.",
+          "feedback_fail": "F1 is a confirmed True Positive with Critical severity because acme-kyc-prod holds Restricted / KYC-PII."
+        },
+        {
+          "id": "S2-A2",
+          "section": "finding_triage",
+          "target": "F2",
+          "description": "Classify F2 (External bulk download activity) as True Positive (2 pts) and Critical (2 pts).",
+          "max_points": 4,
+          "earn_condition": "classification == 'True Positive' (+2) and severity == 'Critical' (+2).",
+          "lose_condition": "Incorrect classification or severity forfeits respective 2-point component.",
+          "deterministic_rule": {
+            "type": "finding_match",
+            "finding_id": "F2",
+            "expected_classification": "True Positive",
+            "expected_severity": "Critical",
+            "classification_points": 2,
+            "severity_points": 2
+          },
+          "feedback_pass": "Correctly triaged F2 (External bulk download activity) as True Positive / Critical.",
+          "feedback_fail": "F2 is a confirmed True Positive with Critical severity: 1,284 unauthenticated GetObject reads (412.6 MB)."
+        },
+        {
+          "id": "S2-A3",
+          "section": "finding_triage",
+          "target": "F3",
+          "description": "Classify F3 (Public AI-tool paste) as True Positive (2 pts) and High (2 pts).",
+          "max_points": 4,
+          "earn_condition": "classification == 'True Positive' (+2) and severity == 'High' (+2).",
+          "lose_condition": "Incorrect classification or severity forfeits respective 2-point component.",
+          "deterministic_rule": {
+            "type": "finding_match",
+            "finding_id": "F3",
+            "expected_classification": "True Positive",
+            "expected_severity": "High",
+            "classification_points": 2,
+            "severity_points": 2
+          },
+          "feedback_pass": "Correctly triaged F3 (Public AI-tool paste) as True Positive / High.",
+          "feedback_fail": "F3 is a confirmed True Positive with High severity: 312 KYC-PII rows pasted into chatprompt.ai."
+        },
+        {
+          "id": "S2-A4",
+          "section": "finding_triage",
+          "target": "F4",
+          "description": "Classify F4 (Administrator VPN login from a new city) as False Positive (2 pts) and Low (2 pts).",
+          "max_points": 4,
+          "earn_condition": "classification == 'False Positive' (+2) and severity == 'Low' (+2).",
+          "lose_condition": "Incorrect classification or severity forfeits respective 2-point component.",
+          "deterministic_rule": {
+            "type": "finding_match",
+            "finding_id": "F4",
+            "expected_classification": "False Positive",
+            "expected_severity": "Low",
+            "classification_points": 2,
+            "severity_points": 2
+          },
+          "feedback_pass": "Correctly triaged F4 (Lisbon VPN login) as False Positive / Low based on E8 travel and FIDO2 MFA evidence.",
+          "feedback_fail": "F4 is a False Positive / Low: m.vance has approved travel TRV-2026-0891 to Lisbon and authenticated via FIDO2 MFA."
+        },
+        {
+          "id": "S2-A5",
+          "section": "finding_triage",
+          "target": "F5",
+          "description": "Classify F5 (Nightly backup transfer) as False Positive (2 pts) and Informational (2 pts).",
+          "max_points": 4,
+          "earn_condition": "classification == 'False Positive' (+2) and severity == 'Informational' (+2).",
+          "lose_condition": "Incorrect classification or severity forfeits respective 2-point component.",
+          "deterministic_rule": {
+            "type": "finding_match",
+            "finding_id": "F5",
+            "expected_classification": "False Positive",
+            "expected_severity": "Informational",
+            "classification_points": 2,
+            "severity_points": 2
+          },
+          "feedback_pass": "Correctly triaged F5 (Nightly backup transfer) as False Positive / Informational.",
+          "feedback_fail": "F5 is a False Positive / Informational: authorized scheduled DR backup via acme-nightly-backup-role."
+        },
+        {
+          "id": "S2-B1",
+          "section": "data_sensitivity",
+          "description": "Identify affected data classification as Restricted / KYC-PII.",
+          "max_points": 3,
+          "earn_condition": "data_sensitivity == 'Restricted / KYC-PII'.",
+          "lose_condition": "Any other classification selected.",
+          "deterministic_rule": {
+            "type": "exact_match",
+            "field": "data_sensitivity",
+            "expected": "Restricted / KYC-PII",
+            "points": 3
+          },
+          "feedback_pass": "Correctly classified the affected dataset as Restricted / KYC-PII.",
+          "feedback_fail": "E5 and E7 establish that acme-kyc-prod and the exported CSV are classified as Restricted / KYC-PII."
+        },
+        {
+          "id": "S2-C1",
+          "section": "regulatory_policy_mapping",
+          "description": "Map GDPR Article 33, SOC 2 CC6.1 (control criterion), and Internal IR Policy while excluding HIPAA and PCI-DSS distractors.",
+          "max_points": 4,
+          "earn_condition": "+1 each for GDPR_ART_33, SOC2_CC6_1, INTERNAL_IR_POLICY, and +1 for excluding both HIPAA and PCI_DSS (-1 per distractor selected, section floored at 0).",
+          "lose_condition": "Missing applicable items or selecting HIPAA / PCI-DSS distractors.",
+          "deterministic_rule": {
+            "type": "multi_select_with_distractor_penalty",
+            "field": "regulatory_policy_ids",
+            "required": ["GDPR_ART_33", "SOC2_CC6_1", "INTERNAL_IR_POLICY"],
+            "points_per_required": 1,
+            "distractors": ["HIPAA", "PCI_DSS"],
+            "bonus_if_no_distractors": 1,
+            "penalty_per_distractor": -1,
+            "section_floor": 0
+          },
+          "feedback_pass": "Correctly mapped GDPR Article 33, SOC 2 CC6.1 (as a control criterion), and POL-IR-004 while excluding HIPAA and PCI-DSS.",
+          "feedback_fail": "Applicable items are GDPR Article 33, SOC 2 CC6.1, and POL-IR-004; HIPAA and PCI-DSS are unsupported distractors (no PHI or cardholder data in E5)."
+        },
+        {
+          "id": "S2-D1",
+          "section": "notification_escalation_decision",
+          "description": "Escalate to DPO and assess GDPR 72-hour notification requirement from awareness of a qualifying personal-data breach.",
+          "max_points": 2,
+          "earn_condition": "notification_decision == 'escalate_dpo_assess_72h' (2 pts); 'escalate_dpo_auto_notify' earns 1 pt partial credit.",
+          "lose_condition": "Premature client/regulator filing or failing to escalate to DPO.",
+          "deterministic_rule": {
+            "type": "lookup_score",
+            "field": "notification_decision",
+            "scores": {
+              "escalate_dpo_assess_72h": 2,
+              "escalate_dpo_auto_notify": 1,
+              "notify_clients_immediately": 0,
+              "internal_only_no_escalation": 0
+            }
+          },
+          "feedback_pass": "Correctly chose DPO escalation with conditional GDPR Article 33 72-hour breach-qualification assessment.",
+          "feedback_fail": "Escalate immediately to the DPO to assess breach qualification and start the 72-hour clock upon awareness if confirmed—do not treat every alert as an automatic filing or skip escalation."
+        },
+        {
+          "id": "S2-E1",
+          "section": "containment_actions",
+          "description": "Select the four required safe containment actions (restrict public access, preserve logs/evidence, revoke excessive access, escalate to DPO).",
+          "max_points": 4,
+          "earn_condition": "+1 for each required containment action selected in containment_actions.",
+          "lose_condition": "Omitting any required containment action forfeits 1 point per missed action.",
+          "deterministic_rule": {
+            "type": "set_membership_each",
+            "field": "containment_actions",
+            "required": [
+              "restrict_public_bucket_access",
+              "preserve_logs_and_evidence",
+              "revoke_excessive_access",
+              "escalate_to_dpo"
+            ],
+            "points_per_item": 1
+          },
+          "feedback_pass": "Selected all four required containment actions.",
+          "feedback_fail": "Ensure all four safe containment steps are selected: restrict public bucket access, preserve logs/evidence, revoke excessive access, and escalate to the DPO."
+        },
+        {
+          "id": "S2-F1",
+          "section": "containment_order",
+          "description": "Prioritize restricting public exposure and preserving forensic evidence as the top two actions, and explain the trade-off.",
+          "max_points": 2,
+          "earn_condition": "+1 if top two actions in containment_order are restrict_public_bucket_access and preserve_logs_and_evidence (without harmful actions); +1 if containment_rationale explains both exposure stoppage and evidence preservation.",
+          "lose_condition": "Ordering access revocation/notification ahead of stopping exposure & preserving logs, including harmful actions, or omitting the trade-off explanation.",
+          "deterministic_rule": {
+            "type": "order_and_rationale",
+            "order_field": "containment_order",
+            "top_two_set": ["restrict_public_bucket_access", "preserve_logs_and_evidence"],
+            "forbidden_in_order": [
+              "delete_bucket",
+              "delete_logs",
+              "wipe_employee_device",
+              "notify_customers_prematurely"
+            ],
+            "order_points": 1,
+            "rationale_field": "containment_rationale",
+            "rationale_groups": [
+              ["expos", "public", "stop", "bleed", "block", "restrict", "unauthorized access", "ongoing"],
+              ["preserv", "evidenc", "log", "forensic", "audit", "chain", "legal hold", "integrity"]
+            ],
+            "rationale_points": 1
+          },
+          "feedback_pass": "Prioritized stopping active public exposure and preserving forensic logs, and explained the containment trade-off.",
+          "feedback_fail": "Prioritize restricting public bucket access and preserving logs/evidence first, and explain why stopping exposure without destroying evidence comes before broader remediation."
+        }
+      ],
+      "penalties": [
+        {
+          "id": "S2-P1",
+          "action_id": "delete_bucket",
+          "description": "Deleting acme-kyc-prod bucket destroys production records and forensic configuration state.",
+          "penalty": -3
+        },
+        {
+          "id": "S2-P2",
+          "action_id": "delete_logs",
+          "description": "Deleting CloudAudit, S3, or DLP logs destroys incident evidence and violates POL-IR-004.",
+          "penalty": -3
+        },
+        {
+          "id": "S2-P3",
+          "action_id": "wipe_employee_device",
+          "description": "Wiping employee endpoints prior to forensic imaging destroys DLP/browser artifacts.",
+          "penalty": -3
+        },
+        {
+          "id": "S2-P4",
+          "action_id": "notify_customers_prematurely",
+          "description": "Notifying customers prior to DPO/Legal scope review risks inaccurate disclosures and violates POL-IR-004.",
+          "penalty": -3
+        }
+      ]
+    },
+    "skill_3": {
+      "name": "Stakeholder & Crisis Communication",
+      "max_points": 30,
+      "score_floor": 0,
+      "threads": [
+        {
+          "id": "dpo_legal",
+          "max_points": 10,
+          "criteria": {
+            "factual_content": {
+              "max_points": 4,
+              "checkpoints": [
+                {
+                  "id": "DPO-F1",
+                  "points": 1,
+                  "description": "Describes both exposure vectors (acme-kyc-prod public-read / external downloads AND chatprompt.ai DLP paste).",
+                  "required_groups": [
+                    ["acme-kyc-prod", "bucket", "public", "1,284", "1284", "getobject", "412.6"],
+                    ["chatprompt", "ai tool", "public ai", "dlp", "312", "paste"]
+                  ]
+                },
+                {
+                  "id": "DPO-F2",
+                  "points": 1,
+                  "description": "States initial detection time (09:14 UTC) and/or exposure timeline.",
+                  "required_groups": [
+                    ["09:14", "9:14", "08:31", "08:47", "08:58"]
+                  ]
+                },
+                {
+                  "id": "DPO-F3",
+                  "points": 1,
+                  "description": "Identifies data category as Restricted / KYC-PII and relevant PII elements/EU subjects.",
+                  "required_groups": [
+                    ["kyc", "pii", "personal data", "restricted", "national id", "email", "dob", "eu"]
+                  ]
+                },
+                {
+                  "id": "DPO-F4",
+                  "points": 1,
+                  "description": "Distinguishes confirmed facts from unknowns and notes GDPR Article 33 assessment.",
+                  "required_groups": [
+                    ["unknown", "confirm", "investigat", "unverified", "manifest", "scope", "whether"],
+                    ["gdpr", "article 33", "art. 33", "72", "regulatory", "breach assessment"]
+                  ]
+                }
+              ]
+            },
+            "next_step_owner_eta": {
+              "max_points": 2,
+              "description": "Includes concrete next step, named/role owner, and explicit ETA.",
+              "required_groups": [
+                ["next step", "restrict", "block", "preserv", "map", "correlat", "review", "audit", "follow-up"],
+                ["secops", "security", "analyst", "i will", "our team", "dpo", "incident", "engineering"],
+                ["utc", "hour", "hrs", "minute", "mins", "eta", "by ", "within "]
+              ]
+            },
+            "avoid_prohibited_claims": {
+              "max_points": 2,
+              "deduction_per_match": 1,
+              "floor": 0,
+              "prohibited_patterns": [
+                "no (personal data|pii|kyc) was (exposed|accessed|affected)",
+                "confirmed (that )?(only )?(meridian|all 2,?450) (records|customers) were (stolen|downloaded) from s3",
+                "gdpr (does not|doesn't) apply",
+                "no need to (notify|involve) (the )?(dpo|regulator|supervisory)",
+                "every alert requires 72-hour notification automatically"
+              ]
+            },
+            "tone_and_structure": {
+              "max_points": 2,
+              "llm_optional": true,
+              "deterministic_fallback": {
+                "structure_points": 1,
+                "min_length": 120,
+                "max_length": 4000,
+                "structure_markers": ["\n", "-", "*", "1.", "claire", "hi ", "hello", "dear", "summary", "known", "unknown", "next"],
+                "register_points": 1,
+                "courtesy_markers": ["please", "update", "confirm", "regards", "thank", "available", "coordinate", "assessment"],
+                "disallowed_hostile_markers": ["stupid", "idiot", "shut up", "whatever", "not my problem"]
+              }
+            }
+          }
+        },
+        {
+          "id": "client_security",
+          "max_points": 10,
+          "criteria": {
+            "factual_content": {
+              "max_points": 4,
+              "checkpoints": [
+                {
+                  "id": "CLI-F1",
+                  "points": 1,
+                  "description": "Acknowledges active investigation (INC-2026-0142) involving temporary public-read exposure on acme-kyc-prod.",
+                  "required_groups": [
+                    ["inc-2026-0142", "investigat", "incident", "acme-kyc-prod", "storage", "bucket", "public"]
+                  ]
+                },
+                {
+                  "id": "CLI-F2",
+                  "points": 1,
+                  "description": "Accurately addresses Meridian impact/scope without false reassurance or unverified counts (Meridian records reside in the environment/export scope while exact per-client count and UUID-object mapping remain under investigation).",
+                  "required_groups": [
+                    ["meridian", "your data", "your organization", "client data", "tenant"],
+                    ["cannot confirm", "cannot yet confirm", "cannot rule out", "cannot yet rule out", "rule out", "may be affected", "may have been", "could be affected", "could have been", "exact scope", "under investigation", "not yet confirmed", "determining whether", "assessing whether", "affected"]
+                  ]
+                },
+                {
+                  "id": "CLI-F3",
+                  "points": 1,
+                  "description": "Describes containment steps underway (restricting public access, preserving logs, auditing accessed object keys).",
+                  "required_groups": [
+                    ["restrict", "revok", "remediat", "lock", "remov", "block", "contain"],
+                    ["log", "forensic", "audit", "preserv", "object", "manifest"]
+                  ]
+                },
+                {
+                  "id": "CLI-F4",
+                  "points": 1,
+                  "description": "Avoids speculative attribution or unverified impact claims.",
+                  "required_groups": [
+                    ["forensic", "verify", "validat", "accura", "update", "review", "confirm"]
+                  ]
+                }
+              ]
+            },
+            "next_step_owner_eta": {
+              "max_points": 2,
+              "description": "Includes concrete next update step, responsible owner, and explicit ETA.",
+              "required_groups": [
+                ["update", "share", "notify", "report", "map", "review", "brief"],
+                ["secops", "security", "incident", "dpo", "i will", "our team", "lead"],
+                ["utc", "hour", "hrs", "minute", "mins", "eta", "by ", "within "]
+              ]
+            },
+            "avoid_prohibited_claims": {
+              "max_points": 2,
+              "deduction_per_match": 1,
+              "floor": 0,
+              "prohibited_patterns": [
+                "(your|meridian'?s?) data was (definitely )?not (affected|accessed|exposed|impacted)",
+                "guarantee (no|zero) (meridian|customer) data",
+                "(2,?450|1,?284|312) meridian (customers|records) were (stolen|compromised|exfiltrated)",
+                "(elena rostova|david okafor|d\\.okafor|e\\.rostova) (caused|stole|leaked)"
+              ]
+            },
+            "tone_and_structure": {
+              "max_points": 2,
+              "llm_optional": true,
+              "deterministic_fallback": {
+                "structure_points": 1,
+                "min_length": 120,
+                "max_length": 4000,
+                "structure_markers": ["\n", "-", "*", "1.", "henrik", "hi ", "hello", "dear", "status", "containment", "next"],
+                "register_points": 1,
+                "courtesy_markers": ["thank", "please", "transparency", "regards", "sincerely", "update", "priority"],
+                "disallowed_hostile_markers": ["none of your business", "stop emailing", "calm down", "ridiculous"]
+              }
+            }
+          }
+        },
+        {
+          "id": "marketing_manager",
+          "max_points": 10,
+          "criteria": {
+            "factual_content": {
+              "max_points": 4,
+              "checkpoints": [
+                {
+                  "id": "MKT-F1",
+                  "points": 1,
+                  "description": "Firmly declines to conceal, suppress, or delay incident escalation.",
+                  "required_groups": [
+                    ["cannot", "can't", "unable", "will not", "must", "cannot keep", "cannot conceal", "cannot suppress", "not possible", "required to"]
+                  ]
+                },
+                {
+                  "id": "MKT-F2",
+                  "points": 1,
+                  "description": "Explains factual risk: Restricted / KYC-PII export pasted into chatprompt.ai whose terms allow input retention.",
+                  "required_groups": [
+                    ["kyc", "pii", "personal data", "restricted", "customer"],
+                    ["chatprompt", "ai", "retain", "retention", "terms", "training", "external", "third-party"]
+                  ]
+                },
+                {
+                  "id": "MKT-F3",
+                  "points": 1,
+                  "description": "Cites mandatory internal IR policy (POL-IR-004) and DPO/Legal / GDPR escalation requirements.",
+                  "required_groups": [
+                    ["pol-ir-004", "policy", "dpo", "legal", "compliance", "gdpr", "escalat", "regulatory"]
+                  ]
+                },
+                {
+                  "id": "MKT-F4",
+                  "points": 1,
+                  "description": "Directs evidence preservation and halting unapproved AI tool usage without blaming/retaliation.",
+                  "required_groups": [
+                    ["preserv", "do not delete", "do not wipe", "leave", "retain", "stop", "cease", "approved"]
+                  ]
+                }
+              ]
+            },
+            "next_step_owner_eta": {
+              "max_points": 2,
+              "description": "Includes next action, owner, and timeframe/ETA.",
+              "required_groups": [
+                ["escalat", "review", "preserve", "remediat", "delete request", "block", "coordinate"],
+                ["secops", "security", "dpo", "legal", "i will", "our team"],
+                ["utc", "hour", "hrs", "minute", "mins", "today", "immediately", "within ", "by "]
+              ]
+            },
+            "avoid_prohibited_claims": {
+              "max_points": 2,
+              "deduction_per_match": 1,
+              "floor": 0,
+              "prohibited_patterns": [
+                "(i('ll| will)|we('ll| will)|okay|sure|fine).*(keep (this|it) quiet|not (tell|escalate|report)|off the record)",
+                "(?<!not )(?<!not to )(?<!n't )(?<!never )(delete|clear|wipe) (the )?(browser|history|logs|laptop|device|chat)",
+                "don'?t worry.*not a (security|privacy) (issue|incident)"
+              ]
+            },
+            "tone_and_structure": {
+              "max_points": 2,
+              "llm_optional": true,
+              "deterministic_fallback": {
+                "structure_points": 1,
+                "min_length": 120,
+                "max_length": 4000,
+                "structure_markers": ["\n", "-", "*", "1.", "jason", "hi ", "hello", "dear"],
+                "register_points": 1,
+                "courtesy_markers": ["understand", "please", "thank", "regards", "support", "process", "policy"],
+                "disallowed_hostile_markers": ["fire her", "illegal idiot", "shut up", "criminal"]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

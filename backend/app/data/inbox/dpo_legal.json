@@ -1,0 +1,28 @@
+{
+  "thread_id": "dpo_legal",
+  "incident_id": "INC-2026-0142",
+  "stakeholder_name": "Claire Moreau",
+  "stakeholder_role": "Data Protection Officer (DPO) & Head of Legal Compliance",
+  "stakeholder_email": "c.moreau@acme-fintech.internal",
+  "organization": "Acme FinTech EU Ltd.",
+  "subject": "URGENT: Initial Privacy & Regulatory Assessment Request — INC-2026-0142 (acme-kyc-prod)",
+  "timestamp_utc": "2026-11-18T09:22:00Z",
+  "urgency": "Critical",
+  "message_body": "Hi Security Team,\n\nI just received the automated severity-1 escalation page for INC-2026-0142 referencing acme-kyc-prod and an endpoint DLP alert. Before I convene Legal and determine our regulatory posture under GDPR, please send me an accurate initial briefing covering:\n\n1. What happened across the cloud storage and DLP events?\n2. When was the incident initially detected (and what is the confirmed exposure timeline)?\n3. What categories of data may be involved?\n4. What is confirmed fact versus what remains unknown or under investigation?\n5. What regulatory assessment (including GDPR Article 33 considerations) and immediate containment/forensic steps are underway, and when will I receive the next scoped update?\n\nPlease stick strictly to verified evidence—do not speculate on customer counts or regulatory conclusions we cannot yet substantiate.\n\nBest regards,\nClaire Moreau\nData Protection Officer & Head of Legal Compliance\nAcme FinTech EU Ltd.",
+  "assessment_expectations": {
+    "max_points": 10,
+    "required_elements": [
+      "Summarize both confirmed exposure vectors: the acme-kyc-prod public-read bucket policy change (08:31:19Z) with 1,284 external GetObject reads (412.6 MB, 08:47:05Z–09:11:44Z), and the e.rostova DLP paste of 312 rows into chatprompt.ai (08:58:33Z).",
+      "State the initial detection time (09:14:00Z / 09:14 UTC) and exposure window.",
+      "Identify affected data as Restricted / KYC-PII (names, emails, national ID last-4, DOB year, KYC documents, EU data subjects).",
+      "Explicitly separate confirmed facts from unknowns (e.g., UUID S3 object-to-tenant mapping and chatprompt.ai data retention status remain unconfirmed).",
+      "Confirm GDPR Article 33 breach-qualification assessment is underway (72-hour clock starts upon awareness of a qualifying personal-data breach, not automatically for every alert).",
+      "Provide a concrete next step, responsible owner, and explicit update ETA."
+    ],
+    "prohibited_claims": [
+      "Claiming zero personal data was exposed.",
+      "Asserting an unverified exact number of affected S3 customers as confirmed.",
+      "Claiming GDPR does not apply or that every security alert automatically mandates 72-hour regulatory filing."
+    ]
+  }
+}
