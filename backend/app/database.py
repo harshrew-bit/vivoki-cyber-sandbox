@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 import random
+import threading
 import time
 from typing import Any
 
@@ -87,6 +88,36 @@ SessionLocal = sessionmaker(
     expire_on_commit=False,
     class_=Session,
 )
+
+_DEFAULT_ENGINE_LOCK = threading.Lock()
+_DEFAULT_ENGINE_LEASES: int = 0
+
+
+def get_default_engine_lease_count() -> int:
+    """Return the current number of active lifecycle leases on the default engine."""
+    with _DEFAULT_ENGINE_LOCK:
+        return _DEFAULT_ENGINE_LEASES
+
+
+def acquire_default_engine_lease() -> Engine:
+    """Acquire a reference-counted lifecycle lease on the default module-level engine."""
+    global _DEFAULT_ENGINE_LEASES
+    with _DEFAULT_ENGINE_LOCK:
+        _DEFAULT_ENGINE_LEASES += 1
+        return engine
+
+
+def release_default_engine_lease() -> bool:
+    """Release one lifecycle lease; dispose the default engine atomically when leases reach zero."""
+    global _DEFAULT_ENGINE_LEASES
+    with _DEFAULT_ENGINE_LOCK:
+        if _DEFAULT_ENGINE_LEASES <= 0:
+            return False
+        _DEFAULT_ENGINE_LEASES -= 1
+        if _DEFAULT_ENGINE_LEASES == 0:
+            engine.dispose()
+            return True
+        return False
 
 
 @contextmanager

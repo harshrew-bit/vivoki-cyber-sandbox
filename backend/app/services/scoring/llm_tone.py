@@ -637,18 +637,19 @@ class LLMToneCoordinator:
 _GLOBAL_COORDINATOR_LOCK = threading.Lock()
 _GLOBAL_COORDINATOR: LLMToneCoordinator | None = None
 _GLOBAL_FINGERPRINT: _CoordinatorConfigFingerprint | None = None
+_GLOBAL_COORDINATOR_LEASES: int = 0
 
 
-def get_shared_llm_tone_coordinator(
+def _get_or_create_shared_coordinator(
     settings: Settings | None = None,
     *,
     provider_client: ProviderClient | None = None,
+    increment_lease: bool,
 ) -> LLMToneCoordinator:
-    """Return the single process-wide ``LLMToneCoordinator``, rejecting config conflicts."""
     active_settings = settings if settings is not None else get_settings()
     fingerprint = _CoordinatorConfigFingerprint.from_settings(active_settings)
 
-    global _GLOBAL_COORDINATOR, _GLOBAL_FINGERPRINT
+    global _GLOBAL_COORDINATOR, _GLOBAL_FINGERPRINT, _GLOBAL_COORDINATOR_LEASES
     with _GLOBAL_COORDINATOR_LOCK:
         if _GLOBAL_COORDINATOR is not None and not _GLOBAL_COORDINATOR.is_closed:
             assert _GLOBAL_FINGERPRINT is not None
@@ -665,6 +666,8 @@ def get_shared_llm_tone_coordinator(
                 raise CoordinatorConfigurationError(
                     "Process-wide LLMToneCoordinator is already initialized with a different provider_client."
                 )
+            if increment_lease:
+                _GLOBAL_COORDINATOR_LEASES += 1
             return _GLOBAL_COORDINATOR
 
         coordinator = LLMToneCoordinator(
@@ -674,16 +677,61 @@ def get_shared_llm_tone_coordinator(
         )
         _GLOBAL_COORDINATOR = coordinator
         _GLOBAL_FINGERPRINT = fingerprint
+        _GLOBAL_COORDINATOR_LEASES = 1 if increment_lease else 0
         return coordinator
+
+
+def get_shared_llm_tone_coordinator(
+    settings: Settings | None = None,
+    *,
+    provider_client: ProviderClient | None = None,
+) -> LLMToneCoordinator:
+    """Return the single process-wide ``LLMToneCoordinator``, rejecting config conflicts."""
+    return _get_or_create_shared_coordinator(
+        settings,
+        provider_client=provider_client,
+        increment_lease=False,
+    )
+
+
+def acquire_shared_llm_tone_coordinator(
+    settings: Settings | None = None,
+    *,
+    provider_client: ProviderClient | None = None,
+) -> LLMToneCoordinator:
+    """Acquire a reference-counted lifecycle lease on the process-wide coordinator."""
+    return _get_or_create_shared_coordinator(
+        settings,
+        provider_client=provider_client,
+        increment_lease=True,
+    )
+
+
+def release_shared_llm_tone_coordinator(*, wait: bool = True) -> None:
+    """Release one lifecycle lease and shut down the shared coordinator when leases reach zero."""
+    global _GLOBAL_COORDINATOR, _GLOBAL_FINGERPRINT, _GLOBAL_COORDINATOR_LEASES
+    with _GLOBAL_COORDINATOR_LOCK:
+        if _GLOBAL_COORDINATOR_LEASES <= 0:
+            return
+        _GLOBAL_COORDINATOR_LEASES -= 1
+        if _GLOBAL_COORDINATOR_LEASES == 0 and _GLOBAL_COORDINATOR is not None:
+            coordinator = _GLOBAL_COORDINATOR
+            _GLOBAL_COORDINATOR = None
+            _GLOBAL_FINGERPRINT = None
+        else:
+            coordinator = None
+    if coordinator is not None:
+        coordinator.shutdown(wait=wait)
 
 
 def shutdown_shared_llm_tone_coordinator(*, wait: bool = True) -> None:
     """Idempotently shut down and clear the process-wide coordinator."""
-    global _GLOBAL_COORDINATOR, _GLOBAL_FINGERPRINT
+    global _GLOBAL_COORDINATOR, _GLOBAL_FINGERPRINT, _GLOBAL_COORDINATOR_LEASES
     with _GLOBAL_COORDINATOR_LOCK:
         coordinator = _GLOBAL_COORDINATOR
         _GLOBAL_COORDINATOR = None
         _GLOBAL_FINGERPRINT = None
+        _GLOBAL_COORDINATOR_LEASES = 0
     if coordinator is not None:
         coordinator.shutdown(wait=wait)
 

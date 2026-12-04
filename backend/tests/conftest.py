@@ -10,7 +10,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.database import create_db_engine
-from app.dependencies import get_db
+from app.dependencies import get_session_factory
 from app.main import create_app
 from app.models import Base
 
@@ -62,15 +62,8 @@ def client(db_engine: Engine) -> Generator[TestClient, None, None]:
         class_=Session,
     )
 
-    def _override_get_db() -> Generator[Session, None, None]:
-        db = testing_session_local()
-        try:
-            yield db
-        finally:
-            db.close()
-
     application = create_app()
-    application.dependency_overrides[get_db] = _override_get_db
+    application.dependency_overrides[get_session_factory] = lambda: testing_session_local
     with TestClient(application) as test_client:
         yield test_client
     application.dependency_overrides.clear()
