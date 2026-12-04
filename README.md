@@ -125,6 +125,7 @@ vivoki-cyber-sandbox/
 │       ├── styles/tokens.css     # Editorial palette and typographic CSS variables
 │       └── test-utils/           # Deterministic test fixtures
 └── docs/
+    ├── api-reference.md          # Authoritative HTTP API, schema, CAS & proxy reference
     ├── architecture.md           # Full-stack system architecture & data flows
     ├── database-schema.md        # 11-table schema, Mermaid ERD, CAS & migration reference
     ├── scoring.md                # Internal evaluator specification (not candidate-facing)
@@ -244,6 +245,7 @@ This repository implements an evaluation sandbox and **must not be treated as pr
 ## 10. Documentation Index
 
 ### Engineering & Architecture Documentation
+- [docs/api-reference.md](docs/api-reference.md) — Authoritative HTTP API reference covering all 13 application endpoints, Pydantic schemas, `expected_revision` CAS semantics, server-authoritative timestamps, error envelopes, and Next.js proxy behavior.
 - [docs/architecture.md](docs/architecture.md) — System context, frontend/backend/scoring architecture, Mermaid diagrams, data flows, and security boundaries.
 - [docs/database-schema.md](docs/database-schema.md) — Complete 11-table schema specification, Mermaid ER diagram, CAS/revision semantics, enforcement boundaries, Alembic migration history, and SQLite/PostgreSQL differences.
 
