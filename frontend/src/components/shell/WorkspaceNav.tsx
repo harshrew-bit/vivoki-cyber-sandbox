@@ -7,10 +7,10 @@ import {
   LayoutList,
 } from "lucide-react";
 
-export type ActiveWorkspaceSection = "overview" | "evidence";
+export type ActiveWorkspaceSection = "overview" | "evidence" | "triage";
 
 export interface WorkspaceSectionDescriptor {
-  id: ActiveWorkspaceSection | "triage" | "inbox" | "summary";
+  id: ActiveWorkspaceSection | "inbox" | "summary";
   label: string;
   description: string;
   phaseNote: string;
@@ -36,9 +36,10 @@ const WORKSPACE_SECTIONS: WorkspaceSectionDescriptor[] = [
   {
     id: "triage",
     label: "Triage Workspace",
-    description: "Classify findings, assign severity, and align evidence.",
-    phaseNote: "Upcoming",
-    implemented: false,
+    description:
+      "Classify findings F1–F5, set severity, map regulations, and prioritize containment.",
+    phaseNote: "Available",
+    implemented: true,
   },
   {
     id: "inbox",

@@ -164,8 +164,37 @@ export function makeScenarioFixture(): CandidateScenarioResponse {
       {
         id: "F1",
         title: "Public bucket policy",
-        description: "Bucket policy on acme-kyc-prod allowed public s3:GetObject access.",
+        description:
+          "Bucket policy on production storage acme-kyc-prod was modified at 08:31:19 UTC to allow Principal '*' s3:GetObject access.",
         related_evidence: ["E1", "E2"],
+      },
+      {
+        id: "F2",
+        title: "External bulk download activity",
+        description:
+          "Unauthenticated external IP 185.220.101.47 issued 1,284 successful GetObject reads (412.6 MB) from acme-kyc-prod between 08:47:05 UTC and 09:11:44 UTC.",
+        related_evidence: ["E3", "E1", "E5"],
+      },
+      {
+        id: "F3",
+        title: "Public AI-tool paste",
+        description:
+          "Marketing employee e.rostova pasted 312 rows (48.4 KB) of kyc_onboarding_export_20261117.csv into chatprompt.ai at 08:58:33 UTC.",
+        related_evidence: ["E4", "E5"],
+      },
+      {
+        id: "F4",
+        title: "Administrator VPN login from a new city",
+        description:
+          "Senior Cloud Infrastructure Engineer m.vance authenticated to corporate VPN from Lisbon, Portugal at 08:02:11 UTC.",
+        related_evidence: ["E8", "E6"],
+      },
+      {
+        id: "F5",
+        title: "Nightly backup transfer",
+        description:
+          "Transfer of 4,820 objects (14.2 GB) from acme-kyc-prod/snapshots/daily/ to acme-kyc-dr-eu-central between 02:00:04 UTC and 02:18:42 UTC.",
+        related_evidence: ["E9", "E6"],
       },
     ],
     classification_options: ["True Positive", "False Positive"],
@@ -182,12 +211,43 @@ export function makeScenarioFixture(): CandidateScenarioResponse {
         id: "GDPR_ART_33",
         label: "GDPR Article 33 (EU Personal-Data Breach Notification Assessment)",
       },
+      {
+        id: "SOC2_CC6_1",
+        label: "SOC 2 CC6.1 (Logical Access Security Control Criterion)",
+      },
+      {
+        id: "INTERNAL_IR_POLICY",
+        label: "Internal Incident Response Policy (POL-IR-004)",
+      },
+      {
+        id: "HIPAA",
+        label: "HIPAA Breach Notification Rule (US Protected Health Information)",
+      },
+      {
+        id: "PCI_DSS",
+        label: "PCI-DSS (Payment Cardholder Data & Sensitive Auth Data)",
+      },
     ],
     notification_decision_options: [
       {
         id: "escalate_dpo_assess_72h",
         label:
-          "Escalate immediately to the DPO/Legal to assess whether a qualifying personal-data breach occurred.",
+          "Escalate immediately to the DPO/Legal to assess whether a qualifying personal-data breach occurred and initiate the GDPR Article 33 72-hour notification clock upon awareness if confirmed.",
+      },
+      {
+        id: "escalate_dpo_auto_notify",
+        label:
+          "Escalate to the DPO and treat the GDPR 72-hour supervisory notification as automatically mandatory for every security alert regardless of breach qualification.",
+      },
+      {
+        id: "notify_clients_immediately",
+        label:
+          "Send formal breach notifications to all enterprise clients and data protection regulators immediately before DPO/legal review.",
+      },
+      {
+        id: "internal_only_no_escalation",
+        label:
+          "Resolve the misconfiguration and DLP alert internally within SecOps without escalating to the DPO or Legal.",
       },
     ],
     containment_action_options: [
@@ -195,6 +255,41 @@ export function makeScenarioFixture(): CandidateScenarioResponse {
         id: "restrict_public_bucket_access",
         label:
           "Remove the public-read bucket policy on acme-kyc-prod and enforce Block Public Access.",
+      },
+      {
+        id: "preserve_logs_and_evidence",
+        label:
+          "Preserve CloudAudit logs, S3 server access logs, DLP logs, and bucket policy snapshots under forensic legal hold.",
+      },
+      {
+        id: "revoke_excessive_access",
+        label:
+          "Restrict d.okafor's elevated storage policy permissions, invalidate active pre-signed export links, and block chatprompt.ai while requesting vendor input deletion.",
+      },
+      {
+        id: "escalate_to_dpo",
+        label:
+          "Escalate the incident evidence package to the DPO and Legal Compliance per POL-IR-004.",
+      },
+      {
+        id: "delete_bucket",
+        label:
+          "Delete the acme-kyc-prod storage bucket immediately to eliminate public exposure.",
+      },
+      {
+        id: "delete_logs",
+        label:
+          "Purge S3 server access logs and DLP alert records containing PII fragments to reduce data footprint.",
+      },
+      {
+        id: "wipe_employee_device",
+        label:
+          "Remotely wipe e.rostova's and d.okafor's corporate laptops immediately prior to forensic imaging.",
+      },
+      {
+        id: "notify_customers_prematurely",
+        label:
+          "Email all Acme FinTech customers immediately stating their KYC data was stolen before DPO/legal verification.",
       },
     ],
     inbox_threads: [

@@ -22,6 +22,7 @@ import {
   type ActiveWorkspaceSection,
 } from "@/components/shell/WorkspaceNav";
 import { EvidenceVault } from "@/components/evidence/EvidenceVault";
+import { TriageWorkspace } from "@/components/triage/TriageWorkspace";
 
 export interface AttemptWorkspaceShellProps {
   attemptId: string;
@@ -256,6 +257,8 @@ function AttemptWorkspaceView({
           <div>
             {activeSection === "evidence" ? (
               <EvidenceVault />
+            ) : activeSection === "triage" ? (
+              <TriageWorkspace />
             ) : (
               <section className="space-y-6 rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-6 shadow-[var(--cv-shadow-hairline)] sm:p-8">
                 <div className="flex flex-col gap-3 border-b border-[var(--cv-border)] pb-4 sm:flex-row sm:items-center sm:justify-between">

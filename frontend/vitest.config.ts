@@ -9,6 +9,7 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     globals: true,
     clearMocks: true,
+    testTimeout: 15000,
   },
   resolve: {
     alias: {

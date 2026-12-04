@@ -341,6 +341,10 @@ export interface AttemptStoreContextValue {
   saveSubmissionDraft: (
     submission: AssessmentSubmissionPayload,
   ) => Promise<SubmissionDraftMutationResponse>;
+  patchSubmissionDraft: (
+    patch: Partial<AssessmentSubmissionPayload>,
+    actionLabel?: string,
+  ) => Promise<SubmissionDraftMutationResponse>;
   submitAttempt: (
     submission?: AssessmentSubmissionPayload | null,
   ) => Promise<SubmitAttemptResponse>;
@@ -374,6 +378,7 @@ export function AttemptStoreProvider({
 
   const queueRef = useRef<SerializedRevisionQueue>(new SerializedRevisionQueue());
   const scenarioRef = useRef<CandidateScenarioResponse | null>(initialScenario);
+  const submissionRef = useRef<AssessmentSubmissionPayload | null>(null);
 
   useEffect(() => {
     scenarioRef.current = state.scenario;
@@ -400,6 +405,7 @@ export function AttemptStoreProvider({
         }
 
         queueRef.current.syncState(attempt.revision, attempt.status === "submitted");
+        submissionRef.current = attempt.submission;
         if (attempt.status === "in_progress") {
           setStoredAttemptId(attempt.attempt_id);
         }
@@ -611,6 +617,20 @@ export function AttemptStoreProvider({
     [attemptId, client, runMutation],
   );
 
+  const extractSubmissionPayload = (
+    p: SubmissionDraftMutationResponse,
+  ): AssessmentSubmissionPayload => ({
+    correlated_evidence_ids: p.correlated_evidence_ids,
+    timeline_note: p.timeline_note,
+    fact_vs_assumption: p.fact_vs_assumption,
+    data_sensitivity: p.data_sensitivity,
+    regulatory_policy_ids: p.regulatory_policy_ids,
+    notification_decision: p.notification_decision,
+    containment_actions: p.containment_actions,
+    containment_order: p.containment_order,
+    containment_rationale: p.containment_rationale,
+  });
+
   const saveSubmissionDraft = useCallback(
     (submission: AssessmentSubmissionPayload) =>
       runMutation(
@@ -620,11 +640,40 @@ export function AttemptStoreProvider({
             expected_revision: expectedRevision,
             submission,
           });
+          submissionRef.current = extractSubmissionPayload(result);
           return { result, nextRevision: result.revision };
         },
         (payload) => ({ type: "APPLY_SUBMISSION_DRAFT_MUTATION", payload }),
       ),
     [attemptId, client, runMutation],
+  );
+
+  const patchSubmissionDraft = useCallback(
+    (
+      patch: Partial<AssessmentSubmissionPayload>,
+      actionLabel = "Update submission draft",
+    ) =>
+      runMutation(
+        actionLabel,
+        async (expectedRevision) => {
+          const base = submissionRef.current ?? state.attempt?.submission;
+          if (!base) {
+            throw new Error("Cannot update submission draft before hydration.");
+          }
+          const nextSubmission: AssessmentSubmissionPayload = {
+            ...base,
+            ...patch,
+          };
+          const result = await client.saveSubmissionDraft(attemptId, {
+            expected_revision: expectedRevision,
+            submission: nextSubmission,
+          });
+          submissionRef.current = extractSubmissionPayload(result);
+          return { result, nextRevision: result.revision };
+        },
+        (payload) => ({ type: "APPLY_SUBMISSION_DRAFT_MUTATION", payload }),
+      ),
+    [attemptId, client, runMutation, state.attempt?.submission],
   );
 
   const submitAttempt = useCallback(
@@ -670,6 +719,7 @@ export function AttemptStoreProvider({
       createInboxReply,
       updateInboxThreadStatus,
       saveSubmissionDraft,
+      patchSubmissionDraft,
       submitAttempt,
     }),
     [
@@ -684,6 +734,7 @@ export function AttemptStoreProvider({
       createInboxReply,
       updateInboxThreadStatus,
       saveSubmissionDraft,
+      patchSubmissionDraft,
       submitAttempt,
     ],
   );

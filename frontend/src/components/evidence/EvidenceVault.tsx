@@ -33,7 +33,7 @@ export function EvidenceVault() {
     openEvidence,
     flagEvidence,
     updateEvidenceNotes,
-    saveSubmissionDraft,
+    patchSubmissionDraft,
   } = useAttemptStore();
 
   const { scenario, attempt } = state;
@@ -281,11 +281,13 @@ export function EvidenceVault() {
     setSavingInvestigation(true);
     setInvestigationError(null);
     try {
-      const updated = await saveSubmissionDraft({
-        ...attempt.submission,
-        correlated_evidence_ids: draftCorrelatedIds,
-        timeline_note: draftTimelineNote,
-      });
+      const updated = await patchSubmissionDraft(
+        {
+          correlated_evidence_ids: draftCorrelatedIds,
+          timeline_note: draftTimelineNote,
+        },
+        "Save correlation and timeline note",
+      );
       lastSubmissionSyncKeyRef.current = JSON.stringify({
         ids: updated.correlated_evidence_ids,
         note: updated.timeline_note,
@@ -303,7 +305,7 @@ export function EvidenceVault() {
     } finally {
       setSavingInvestigation(false);
     }
-  }, [attempt, draftCorrelatedIds, draftTimelineNote, isReadOnly, saveSubmissionDraft]);
+  }, [attempt, draftCorrelatedIds, draftTimelineNote, isReadOnly, patchSubmissionDraft]);
 
   if (!scenario || !attempt) {
     return null;
