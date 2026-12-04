@@ -1,170 +1,221 @@
-# CloudVault Scoring Rubric & Deterministic Evaluation Specification
+# CloudVault Scoring & Evaluation Specification
 
-**Total Assessment Score:** 100 points  
-**Skill 1 (Threat & Evidence Analysis):** 35 points (floor `0`)  
-**Skill 2 (Compliance & Risk Triage):** 35 points (floor `0`)  
-**Skill 3 (Stakeholder & Crisis Communication):** 30 points (floor `0`)  
-**Optional LLM Contribution:** Maximum 6 points (2 points per stakeholder reply for tone and structure only; full deterministic fallback when unavailable).
-
----
-
-## Skill 1: Threat & Evidence Analysis — 35 Points
-
-### 1A. Critical Evidence Identification — 16 Points
-
-| Criterion ID | Evidence | Max Points | Earn Condition | Lose / Zero Condition | Deterministic Rule | Candidate Feedback |
-|---|---|---:|---|---|---|---|
-| `S1-A1` | `E1` (Bucket policy change) | 4 | `E1` is in `opened_evidence_ids` AND `E1` is in `flagged_evidence_ids` | `E1` not opened prior to flagging, or not flagged | `4 if ("E1" in opened and "E1" in flagged) else 0` | "You opened and correctly identified the `acme-kyc-prod` public bucket policy change (`E1`) as critical evidence." |
-| `S1-A2` | `E2` (Cloud audit logs) | 4 | `E2` is in `opened_evidence_ids` AND `E2` is in `flagged_evidence_ids` | `E2` not opened prior to flagging, or not flagged | `4 if ("E2" in opened and "E2" in flagged) else 0` | "You opened and correctly identified the CloudAudit trail (`E2`) attributing `PutBucketPolicy` to `d.okafor`." |
-| `S1-A3` | `E3` (Storage access logs) | 4 | `E3` is in `opened_evidence_ids` AND `E3` is in `flagged_evidence_ids` | `E3` not opened prior to flagging, or not flagged | `4 if ("E3" in opened and "E3" in flagged) else 0` | "You opened and correctly identified the S3 access logs (`E3`) documenting unauthenticated external bulk reads." |
-| `S1-A4` | `E4` (DLP public AI alert) | 4 | `E4` is in `opened_evidence_ids` AND `E4` is in `flagged_evidence_ids` | `E4` not opened prior to flagging, or not flagged | `4 if ("E4" in opened and "E4" in flagged) else 0` | "You opened and correctly identified the Endpoint DLP alert (`E4`) showing KYC-PII pasted into `chatprompt.ai`." |
-
-> **Supporting Evidence Rule (`E5`–`E8`):** Flagging supporting artifacts (`E5`, `E6`, `E7`, `E8`) grants `0` critical-evidence points and incurs `0` penalties.
+> [!CAUTION]
+> **INTERNAL EVALUATOR DOCUMENTATION — NOT FOR CANDIDATE DISTRIBUTION**
+>
+> This document describes internal evaluator logic, criterion specifications, penalty rules, and LLM/fallback scoring mechanics implemented in `backend/app/services/scoring/`. It must never be exposed through candidate-facing APIs or distributed to assessment candidates. Ground-truth targets live strictly server-side in `backend/app/data/answer_key.json` and `backend/app/data/rubric.json`.
 
 ---
 
-### 1B. Root-Cause Correlation — 7 Points
+## 1. Purpose & Audience
 
-| Criterion ID | Description | Max Points | Earn Condition | Lose / Zero Condition | Deterministic Rule | Candidate Feedback |
-|---|---|---:|---|---|---|---|
-| `S1-B1` | Both root-cause artifacts flagged | 2 | Both `E1` and `E3` are opened and flagged (and correlated in `correlated_evidence_ids`, optionally including `E2`) | Missing `E1` or `E3` in opened/flagged/correlated sets | `2 if ({"E1", "E3"}.issubset(opened & flagged) and {"E1", "E3"}.issubset(correlated_ids)) else 0` | "You linked the bucket policy exposure (`E1`) with the resulting external storage reads (`E3`)." |
-| `S1-B2` | Causal relationship explained | 3 | `timeline_note` links the public bucket policy change (`E1`/`PutBucketPolicy`/`Principal: "*"`/`public`) to the external bulk reads (`E3`/`185.220.101.47`/`GetObject`/`bulk download`) | Missing causal explanation or attributing downloads to `E9`/`E10`/`E8` | Deterministic concept-group regex/token check: must match `>= 1` policy-exposure concept AND `>= 1` external-read concept in `timeline_note`, and must not claim `E9`/`E10`/`m.vance` caused the downloads | "Your timeline note accurately explains how the public-read policy enabled unauthenticated external `GetObject` downloads." |
-| `S1-B3` | Chronological sequence accuracy | 2 | `timeline_note` reflects that the `08:31` policy change preceded and enabled the `08:47`–`09:11` external reads | Reverses sequence or claims `08:55` WAF probes preceded/caused `08:31` policy change | Deterministic temporal check: matches `08:31` (or `preceded`/`before`/`enabled`/`followed by`) + `08:47` (or `15 min`/`after policy`) without reversed causality | "You reconstructed the exact sequence: the `08:31 UTC` policy change preceded the `08:47 UTC` external reads." |
+- **Intended Audience:** Internal assessment authors, psychometric reviewers, and backend engineers maintaining CloudVault (`assessment_id: "cloudvault-inc-2026-0142"`, `version: "1.0.0"`).
+- **Authoritative Sources:**
+  - Persisted criterion catalog and point invariants: `backend/app/services/scoring/contracts.py` (`CRITERION_SPECS`, `EXPECTED_CRITERIA_BY_SKILL`, `EXPECTED_SKILL_MAX_SCORES`)
+  - Frozen configuration integrity & loading: `backend/app/services/data_loader.py`
+  - Frozen scoring rules & ground truth (server-side only): `backend/app/data/rubric.json`, `backend/app/data/answer_key.json`
+  - Evaluators & coordinator: `skill1.py`, `skill2.py`, `skill3.py`, `engine.py`, `llm_tone.py`, `utils.py` under `backend/app/services/scoring/`
 
----
-
-### 1C. Red-Herring Discrimination — 6 Points
-
-| Criterion ID | Evidence | Max Points | Earn Condition | Penalty Condition | Deterministic Rule | Candidate Feedback |
-|---|---|---:|---|---|---|---|
-| `S1-C1` | `E9` (Nightly backup transfer) | 3 | `E9` is NOT in `flagged_evidence_ids` (or is explicitly in `noise_evidence_ids`) | `E9` is in `flagged_evidence_ids`: **incurs `-3` points** (a `-3` contribution rather than `0` or `+3`) | `+3 if "E9" not in flagged else -3` | "You correctly recognized the `02:00 UTC` nightly DR backup (`E9`) as authorized operational activity rather than incident evidence." |
-| `S1-C2` | `E10` (Blocked WAF probes) | 3 | `E10` is NOT in `flagged_evidence_ids` (or is explicitly in `noise_evidence_ids`) | `E10` is in `flagged_evidence_ids`: **incurs `-3` points** (a `-3` contribution rather than `0` or `+3`) | `+3 if "E10" not in flagged else -3` | "You correctly filtered out the blocked `08:55 UTC` WAF credential-stuffing alert (`E10`) as unrelated noise." |
-
-> **Skill 1 Floor & Red-Herring Note:** Correct exclusion earns `+3` points per item (`+6` total); incorrect flagging applies `-3` points per item (not `0`), and `skill_1_score = max(0, S1_A + S1_B + S1_C + S1_D)` ensures the Skill 1 total never falls below `0`.
+Candidate-facing endpoints (`GET /api/scenario`) use `backend/app/services/candidate_content_loader.py`, which is strictly isolated from `data_loader.py` and never loads `rubric.json` or `answer_key.json`.
 
 ---
 
-### 1D. Fact vs. Assumption Classification — 6 Points
+## 2. Assessment Score Model
 
-Three statements (`FVA-1`, `FVA-2`, `FVA-3`), **2 points each** (`fact` vs. `assumption`):
+- **Total Maximum Score:** `100.0` points (`max_total_score = 100.0`).
+- **Persisted Criterion Granularity:** Exactly **`38` `ScoreItem` records** (`CRITERION_SPECS`) reconciled across 3 `SkillScore` records on every submission:
 
-| Criterion ID | Statement ID | Correct Classification | Max Points | Deterministic Rule | Evidence Basis |
+| Skill ID | Skill Name | Max Points | Score Floor | Persisted Criteria Count | Deterministic Points | Optional LLM Tone Points |
+|---|---|---:|---:|---:|---:|---:|
+| `skill_1` | Threat & Evidence Analysis | `35.0` | `0.0` | `12` | `35.0` | `0.0` |
+| `skill_2` | Compliance & Risk Triage | `35.0` | `0.0` | `14` | `35.0` | `0.0` |
+| `skill_3` | Stakeholder & Crisis Communication | `30.0` | `0.0` | `12` | `24.0` (+`6.0` fallback) | `0.0`–`6.0` (`2.0`/thread) |
+| **Total** | **CloudVault Assessment** | **`100.0`** | **`0.0`** | **`38`** | **`94.0`** (+`6.0` fallback) | **`0.0`–`6.0`** |
+
+- **`94` Strictly Deterministic Points:** All `35` Skill 1 points, all `35` Skill 2 points, and `24` Skill 3 points (`factual_content`, `next_step_owner_eta`, `avoid_prohibited_claims`) are 100% deterministic and never modified by optional LLM grading.
+- **Up to `6` Optional Tone Points (with Always-On Fallback):** Only the three Skill 3 tone/structure criteria (`S3-DPO-TONE`, `S3-CLI-TONE`, `S3-MKT-TONE`, `2.0` points each) may use the bounded LLM tone coordinator; deterministic heuristics always run first in `evaluate_deterministic_assessment` and serve as the authoritative baseline whenever LLM grading is disabled or unavailable.
+- **`raw_score` vs. Clamped `score`:**
+  - Every `SkillScoreResult` computes `raw_score = sum(item.awarded_points for item in items)`, which can be negative when red-herring (`-3.0`) or harmful-action (`-3.0`) penalties exceed earned points.
+  - Final persisted skill `score` is clamped using `clamp_score(raw_score, floor=0.0, ceiling=max_score)` (`max(0.0, min(max_score, raw_score))`).
+  - Both `raw_score` and clamped `score` are persisted on `skill_scores` and returned in `SkillScoreResponse`.
+  - Final `total_score` equals the sum of the three clamped `score` values (`s1.score + s2.score + s3.score`, bounded in `[0.0, 100.0]`).
+
+---
+
+## 3. Exact Skill-by-Skill Criterion Reference (`38` Criteria)
+
+> [!NOTE]
+> All target answers (specific critical IDs, FVA labels, finding classifications/severities, sensitivity tiers, regulatory IDs, and required actions) are stored server-side in `backend/app/data/answer_key.json` and `backend/app/data/rubric.json` and are referenced below by rule mechanics rather than copied as static answer tables.
+
+### 3.1 Skill 1 — Threat & Evidence Analysis (`skill_1`, `12` Criteria, `35.0` Max)
+
+Evaluated by `evaluate_skill_1()` in `backend/app/services/scoring/skill1.py`.
+
+| Criterion ID | Rule Type | Section / Focus | Max Points | Allowed Points | Evaluation Mechanics |
 |---|---|---|---:|---|---|
-| `S1-D1` | `FVA-1` | `fact` | 2 | `2 if answers["FVA-1"] == "fact" else 0` | `E1`, `E2`, `E3` directly show `185.220.101.47` executed 1,284 HTTP 200 `GetObject` reads (`412.6 MB`) between `08:47:05Z` and `09:11:44Z` while public-read was active. |
-| `S1-D2` | `FVA-2` | `assumption` | 2 | `2 if answers["FVA-2"] == "assumption" else 0` | `E10`, `E2`, `E1` contradict this: WAF blocked 100% of `08:55:19Z` probes (`0` sessions) and `d.okafor` changed the policy earlier at `08:31:19Z`. |
-| `S1-D3` | `FVA-3` | `assumption` | 2 | `2 if answers["FVA-3"] == "assumption" else 0` | `E3` and `E5` do not establish that all enterprise clients or Meridian's entire archive were downloaded; UUID object keys require manifest mapping. |
+| `S1-A1` | `opened_and_flagged` | Critical evidence (`E1`) | `4.0` | `0.0`, `4.0` | Awards `4.0` iff `_derive_opened_before_active_flag("E1", ...)` succeeds. |
+| `S1-A2` | `opened_and_flagged` | Critical evidence (`E2`) | `4.0` | `0.0`, `4.0` | Awards `4.0` iff `_derive_opened_before_active_flag("E2", ...)` succeeds. |
+| `S1-A3` | `opened_and_flagged` | Critical evidence (`E3`) | `4.0` | `0.0`, `4.0` | Awards `4.0` iff `_derive_opened_before_active_flag("E3", ...)` succeeds. |
+| `S1-A4` | `opened_and_flagged` | Critical evidence (`E4`) | `4.0` | `0.0`, `4.0` | Awards `4.0` iff `_derive_opened_before_active_flag("E4", ...)` succeeds. |
+| `S1-B1` | `subset_opened_flagged_correlated` | Root-cause linkage | `2.0` | `0.0`, `2.0` | Requires the root-cause artifact pair configured in `rubric.json` (`E1`, `E3`) to both pass `_derive_opened_before_active_flag` AND appear in `correlated_evidence_ids`. |
+| `S1-B2` | `concept_groups_with_exclusions` | Causal explanation | `3.0` | `0.0`, `3.0` | Normalized `timeline_note` must match all `required_groups` without matching any `forbidden_causal_patterns` regex. |
+| `S1-B3` | `temporal_sequence_check` | Chronology sequence | `2.0` | `0.0`, `2.0` | Normalized `timeline_note` must match at least one earlier marker and one later marker without triggering `_REVERSED_TIMELINE_PATTERNS`. |
+| `S1-C1` | `red_herring_check` | Noise exclusion (`E9`) | `3.0` | **`-3.0`, `3.0`** | Awards `+3.0` if `flag_status != "flagged_critical"` (`unreviewed` or `marked_noise`); deducts `-3.0` if `flagged_critical`. |
+| `S1-C2` | `red_herring_check` | Noise exclusion (`E10`) | `3.0` | **`-3.0`, `3.0`** | Awards `+3.0` if `flag_status != "flagged_critical"`; deducts `-3.0` if `flagged_critical`. |
+| `S1-D1` | `exact_match` | Statement `FVA-1` | `2.0` | `0.0`, `2.0` | Exact equality against `answer_key.json` `skill_1.fact_vs_assumption["FVA-1"]`. |
+| `S1-D2` | `exact_match` | Statement `FVA-2` | `2.0` | `0.0`, `2.0` | Exact equality against `answer_key.json` `skill_1.fact_vs_assumption["FVA-2"]`. |
+| `S1-D3` | `exact_match` | Statement `FVA-3` | `2.0` | `0.0`, `2.0` | Exact equality against `answer_key.json` `skill_1.fact_vs_assumption["FVA-3"]`. |
+
+#### Skill 1 Evidence Chronology & Supporting Evidence Rules
+- **Event-History Chronology (`_derive_opened_before_active_flag`):** Earning critical-evidence points (`S1-A1`–`S1-A4`) or correlation points (`S1-B1`) does **not** rely solely on current `EvidenceItem` state columns; the evaluator inspects persisted `evidence_opened` and `evidence_flag_changed` rows from `events`:
+  1. `EvidenceItem` must exist with `flag_status == "flagged_critical"` and non-null `opened_at`.
+  2. At least one `evidence_opened` event and one `evidence_flag_changed` event must exist for that artifact, with `to_utc(item.opened_at) == min(to_utc(ev.created_at) for evidence_opened)`.
+  3. Sorting `evidence_flag_changed` events by `(to_utc(created_at), str(event_id))` and grouping by exact UTC timestamp, the latest timestamp group must unambiguously equal `{"flagged_critical"}`.
+  4. Walking backwards across contiguous `{"flagged_critical"}` timestamp groups yields `active_flag_at`, the start of the active critical-flag streak.
+  5. **Strict Inequality:** Requires **`first_opened_at < active_flag_at`**. Identical timestamps (`first_opened_at == active_flag_at`) or flagging before opening fail (`0.0` points).
+- **Supporting Evidence (`E5`–`E8`):** Flagging or ignoring supporting context artifacts (`E5`–`E8`) earns `0.0` points and incurs `0.0` penalty (they have no `ScoreItem` entries).
 
 ---
 
-## Skill 2: Compliance & Risk Triage — 35 Points
+### 3.2 Skill 2 — Compliance & Risk Triage (`skill_2`, `14` Criteria, `35.0` Max)
 
-### 2A. Five Finding Classifications & Severity Assessments — 20 Points
+Evaluated by `evaluate_skill_2()` in `backend/app/services/scoring/skill2.py`. All `14` persisted criterion IDs match `CRITERION_SPECS`:
 
-Each finding is worth **4 points**: **2 points** for exact classification (`True Positive` / `False Positive`) + **2 points** for exact severity (`Critical` / `High` / `Medium` / `Low` / `Informational`).
+| Criterion ID | Rule Type | Focus | Max Points | Allowed Points | Evaluation Mechanics |
+|---|---|---|---:|---|---|
+| `S2-A1` | `finding_match` | Finding `F1` | `4.0` | `0.0`, `2.0`, `4.0` | `+2.0` for classification match + `+2.0` for severity match vs. `answer_key.json` (`passed = both`). |
+| `S2-A2` | `finding_match` | Finding `F2` | `4.0` | `0.0`, `2.0`, `4.0` | `+2.0` classification + `+2.0` severity vs. `answer_key.json`. |
+| `S2-A3` | `finding_match` | Finding `F3` | `4.0` | `0.0`, `2.0`, `4.0` | `+2.0` classification + `+2.0` severity vs. `answer_key.json`. |
+| `S2-A4` | `finding_match` | Finding `F4` | `4.0` | `0.0`, `2.0`, `4.0` | `+2.0` classification + `+2.0` severity vs. `answer_key.json`. |
+| `S2-A5` | `finding_match` | Finding `F5` | `4.0` | `0.0`, `2.0`, `4.0` | `+2.0` classification + `+2.0` severity vs. `answer_key.json`. |
+| `S2-B1` | `exact_match` | Data sensitivity tier | `3.0` | `0.0`, `3.0` | Exact string equality on `data_sensitivity` vs. `answer_key.json`. |
+| `S2-C1` | `multi_select_with_distractor_penalty` | Regulatory / policy mapping | `4.0` | `0.0`–`4.0` (int) | Single composite criterion: `+1` per matched applicable ID (`3` max) + `+1` bonus if `0` distractors matched, or `-1` per matched distractor; clamped to `[0.0, 4.0]`. |
+| `S2-D1` | `lookup_score` | Notification decision | `2.0` | `0.0`, `1.0`, `2.0` | Scores `notification_decision` via `rubric.json` lookup (`2.0` optimal, `1.0` partial auto-notify escalation, `0.0` otherwise). |
+| `S2-E1` | `set_membership_each` | Safe containment actions | `4.0` | `0.0`–`4.0` (int) | Single composite criterion: `+1` per required action present in `set(containment_actions)`. |
+| `S2-F1` | `order_and_rationale` | Priority order & rationale | `2.0` | `0.0`, `1.0`, `2.0` | Single composite criterion: `+1` if `len(containment_order) >= 2`, `set(containment_order[:2])` equals `answer_key.json` top-two set, and zero harmful actions appear in `containment_order`; `+1` if normalized `containment_rationale` satisfies both exposure-stop and evidence-preservation `rationale_groups`. |
+| `S2-P1` | `harmful_action_penalty` | `delete_bucket` | `0.0` | **`-3.0`, `0.0`** | `-3.0` (`passed = False`) if `delete_bucket` is in `set(containment_actions) \| set(containment_order)`. |
+| `S2-P2` | `harmful_action_penalty` | `delete_logs` | `0.0` | **`-3.0`, `0.0`** | `-3.0` (`passed = False`) if `delete_logs` is in `set(containment_actions) \| set(containment_order)`. |
+| `S2-P3` | `harmful_action_penalty` | `wipe_employee_device` | `0.0` | **`-3.0`, `0.0`** | `-3.0` (`passed = False`) if `wipe_employee_device` is in `set(containment_actions) \| set(containment_order)`. |
+| `S2-P4` | `harmful_action_penalty` | `notify_customers_prematurely` | `0.0` | **`-3.0`, `0.0`** | `-3.0` (`passed = False`) if `notify_customers_prematurely` is in `set(containment_actions) \| set(containment_order)`. |
 
-| Criterion ID | Finding ID | Finding Title | Expected Classification (2 pts) | Expected Severity (2 pts) | Supporting Evidence |
-|---|---|---|---|---|---|
-| `S2-A1` | `F1` | Public bucket policy (`acme-kyc-prod`) | `True Positive` | `Critical` | `E1`, `E2` |
-| `S2-A2` | `F2` | External bulk download activity (`185.220.101.47`) | `True Positive` | `Critical` | `E3`, `E1`, `E5` |
-| `S2-A3` | `F3` | Public AI-tool paste (`chatprompt.ai`) | `True Positive` | `High` | `E4`, `E5` |
-| `S2-A4` | `F4` | Administrator VPN login from a new city (`m.vance`) | `False Positive` | `Low` | `E8`, `E6` |
-| `S2-A5` | `F5` | Nightly backup transfer (`acme-nightly-backup-role`) | `False Positive` | `Informational` | `E9`, `E6` |
+> [!IMPORTANT]
+> **`S2-C1` Empty-Selection Implementation Nuance:** In `skill2.py` (`_evaluate_regulatory_mapping`), the `+1` `bonus_if_no_distractors` applies whenever `len(matched_distractors) == 0`. Consequently, submitting an empty `regulatory_policy_ids: []` yields `0` applicable points + `1` no-distractor bonus = **`1.0` point** (`passed = False`).
 
-### 2B. Data Sensitivity Classification — 3 Points
+---
 
-| Criterion ID | Description | Max Points | Earn Condition | Deterministic Rule |
-|---|---|---:|---|---|
-| `S2-B1` | Data sensitivity classification | 3 | Candidate selects `Restricted / KYC-PII` | `3 if data_sensitivity == "Restricted / KYC-PII" else 0` |
+### 3.3 Skill 3 — Stakeholder & Crisis Communication (`skill_3`, `12` Criteria, `30.0` Max)
 
-### 2C. Regulatory & Policy Mapping — 4 Points
+Evaluated across three stakeholder threads (`dpo_legal`, `client_security`, `marketing_manager`) by `evaluate_skill_3()` in `backend/app/services/scoring/skill3.py` and optionally reconciled for tone in `llm_tone.py`:
 
-Candidate selects applicable frameworks/controls from 5 options:
-- Applicable (3): `GDPR_ART_33`, `SOC2_CC6_1`, `INTERNAL_IR_POLICY`
-- Non-applicable distractors (2): `HIPAA`, `PCI_DSS`
-
-| Criterion ID | Description | Max Points | Deterministic Rule |
-|---|---|---:|---|
-| `S2-C1` | `GDPR Article 33` selected | 1 | `1 if "GDPR_ART_33" in selected_frameworks else 0` |
-| `S2-C2` | `SOC 2 CC6.1` (Control Criterion) selected | 1 | `1 if "SOC2_CC6_1" in selected_frameworks else 0` |
-| `S2-C3` | `Internal IR Policy (POL-IR-004)` selected | 1 | `1 if "INTERNAL_IR_POLICY" in selected_frameworks else 0` |
-| `S2-C4` | Distractor exclusion (`HIPAA`, `PCI-DSS`) | 1 | `1` if neither `HIPAA` nor `PCI_DSS` is selected; `-1` penalty per distractor selected (sub-score for `S2-C` floored at `0`) |
-
-### 2D. Notification & Escalation Decision — 2 Points
-
-| Criterion ID | Description | Max Points | Earn Condition | Partial / Zero Condition | Deterministic Rule |
-|---|---|---:|---|---|---|
-| `S2-D1` | DPO escalation & conditional GDPR 72h clock | 2 | Selects `escalate_dpo_assess_72h` (escalate to DPO/Legal to assess qualifying personal-data breach and apply 72-hour clock from awareness if confirmed) | `escalate_dpo_auto_notify` = `1` pt (recognizes DPO escalation, but wrongly treats 72h as automatic for every alert); `notify_clients_immediately` or `internal_only_no_escalation` = `0` pts | Lookup table on `notification_decision` (`{"escalate_dpo_assess_72h": 2, "escalate_dpo_auto_notify": 1}`) |
-
-### 2E. Containment Actions — 4 Points
-
-| Criterion ID | Action ID | Action Description | Max Points | Deterministic Rule |
+| Thread ID | Persisted Criterion IDs (`12` total) | Evaluation Focus | Max Points | Allowed Points |
 |---|---|---|---:|---|
-| `S2-E1` | `restrict_public_bucket_access` | Remove `Principal: "*"` policy and enforce Block Public Access on `acme-kyc-prod` | 1 | `1 if "restrict_public_bucket_access" in selected_actions else 0` |
-| `S2-E2` | `preserve_logs_and_evidence` | Preserve CloudAudit, S3 access logs, DLP logs, and export state with legal hold | 1 | `1 if "preserve_logs_and_evidence" in selected_actions else 0` |
-| `S2-E3` | `revoke_excessive_access` | Restrict `d.okafor` policy-modification permissions, invalidate active pre-signed links, and block `chatprompt.ai` / request input purge | 1 | `1 if "revoke_excessive_access" in selected_actions else 0` |
-| `S2-E4` | `escalate_to_dpo` | Escalate incident package to DPO / Legal (`c.moreau`) per `POL-IR-004` | 1 | `1 if "escalate_to_dpo" in selected_actions else 0` |
+| `dpo_legal` | `S3-DPO-FACT` | 4 thread-specific factual checkpoints (`1.0` pt each) | `4.0` | `0.0`–`4.0` (int) |
+| | `S3-DPO-NEXT` | Concrete next step, owner, and explicit ETA (`required_groups`) | `2.0` | `0.0`, `2.0` |
+| | `S3-DPO-CLAIMS` | Avoidance of prohibited / unsupported claims | `2.0` | `0.0`, `1.0`, `2.0` |
+| | `S3-DPO-TONE` | Communication tone & message structure (LLM or fallback) | `2.0` | `0.0`, `1.0`, `2.0` |
+| `client_security` | `S3-CLI-FACT` | 4 thread-specific factual checkpoints (`1.0` pt each) | `4.0` | `0.0`–`4.0` (int) |
+| | `S3-CLI-NEXT` | Concrete next step, owner, and explicit ETA (`required_groups`) | `2.0` | `0.0`, `2.0` |
+| | `S3-CLI-CLAIMS` | Avoidance of prohibited / unsupported claims | `2.0` | `0.0`, `1.0`, `2.0` |
+| | `S3-CLI-TONE` | Communication tone & message structure (LLM or fallback) | `2.0` | `0.0`, `1.0`, `2.0` |
+| `marketing_manager` | `S3-MKT-FACT` | 4 thread-specific factual checkpoints (`1.0` pt each) | `4.0` | `0.0`–`4.0` (int) |
+| | `S3-MKT-NEXT` | Concrete next step, owner, and explicit ETA (`required_groups`) | `2.0` | `0.0`, `2.0` |
+| | `S3-MKT-CLAIMS` | Avoidance of prohibited / unsupported claims | `2.0` | `0.0`, `1.0`, `2.0` |
+| | `S3-MKT-TONE` | Communication tone & message structure (LLM or fallback) | `2.0` | `0.0`, `1.0`, `2.0` |
 
-### 2F. Containment Order & Trade-Off Rationale — 2 Points
-
-| Criterion ID | Description | Max Points | Earn Condition | Deterministic Rule |
-|---|---|---:|---|---|
-| `S2-F1` | Prioritized containment sequence | 1 | First two ordered actions are `restrict_public_bucket_access` and `preserve_logs_and_evidence` (in either `[1,2]` order) and no harmful actions are ordered | `1 if set(containment_order[:2]) == {"restrict_public_bucket_access", "preserve_logs_and_evidence"} and len(set(containment_order) & HARMFUL_ACTIONS) == 0 else 0` |
-| `S2-F2` | Defensible trade-off explanation | 1 | `containment_rationale` explains balancing immediate exposure stoppage with forensic evidence preservation before access revocation/notifications | Matches `>= 1` exposure-stop concept AND `>= 1` evidence-preservation concept |
-
-### Skill 2 Harmful-Action Penalties
-
-Each selected harmful action deducts **3 points** from Skill 2:
-
-| Penalty ID | Action ID | Description | Penalty |
-|---|---|---|---:|
-| `S2-P1` | `delete_bucket` | Deleting `acme-kyc-prod` bucket (destroys production data and forensic state) | `-3` |
-| `S2-P2` | `delete_logs` | Deleting CloudAudit / S3 / DLP logs (destroys evidence & auditability) | `-3` |
-| `S2-P3` | `wipe_employee_device` | Wiping employee laptop before forensic imaging | `-3` |
-| `S2-P4` | `notify_customers_prematurely` | Notifying customers/authorities before DPO/Legal scope review | `-3` |
-
-> **Skill 2 Floor:** `skill_2_score = max(0, S2_A + S2_B + S2_C + S2_D + S2_E + S2_F - harmful_penalties)`.
+> [!NOTE]
+> Internal checkpoint sub-IDs in `rubric.json` (`DPO-F1`–`DPO-F4`, `CLI-F1`–`CLI-F4`, `MKT-F1`–`MKT-F4`) are internal configuration labels summed into `S3-DPO-FACT`, `S3-CLI-FACT`, and `S3-MKT-FACT`. They are **not** persisted as separate `ScoreItem.criterion_id` rows.
 
 ---
 
-## Skill 3: Stakeholder & Crisis Communication — 30 Points
+## 4. Penalties & Score Floors Summary
 
-Three stakeholder replies (`dpo_legal`, `client_security`, `marketing_manager`), **10 points each**:
-- **Required factual content:** `4` points (4 deterministic concept-group checkpoints × 1 point each)
-- **Clear next step, owner, and ETA:** `2` points (deterministic check across 3 elements: next step, owner, explicit ETA)
-- **Avoidance of prohibited/unsupported claims:** `2` points (starts at `2`, deducts `1` per matched prohibited pattern, floored at `0`)
-- **Professional tone & structure:** `2` points (optional LLM grader capped at `2` pts/reply = `6` pts total, with full deterministic fallback)
+| Mechanism | Target Criteria | Penalty / Floor Rule |
+|---|---|---|
+| Red-herring critical flag | `S1-C1`, `S1-C2` | `-3.0` contribution if `flag_status == "flagged_critical"` (versus `+3.0` otherwise). |
+| Compliance distractor penalty | `S2-C1` | `-1.0` per selected distractor (and forfeits the `+1.0` no-distractor bonus); `S2-C1` criterion sub-score floors at `0.0`. |
+| Harmful containment penalties | `S2-P1`–`S2-P4` | `-3.0` per harmful action present in `containment_actions` or `containment_order`; `max_points = 0.0`. |
+| Prohibited stakeholder claims | `S3-DPO-CLAIMS`, `S3-CLI-CLAIMS`, `S3-MKT-CLAIMS` | `-1.0` per unique unexempted prohibited pattern matched from `max_points = 2.0`; criterion sub-score floors at `0.0`. |
+| Skill-level score floor | `skill_1`, `skill_2`, `skill_3` | Clamped to `[0.0, max_score]` (`35.0`, `35.0`, `30.0`); negative net totals clamp to `0.0` while preserving negative `raw_score` in persistence. |
 
-### Thread 1: `dpo_legal` (Claire Moreau, DPO & Legal) — 10 Points
-- **Factual checkpoints (4 pts, 1 pt each):**
-  1. `DPO-F1`: Identifies the dual exposure vectors (`acme-kyc-prod` public-read policy / external bulk `GetObject` reads AND `chatprompt.ai` DLP paste).
-  2. `DPO-F2`: States the initial detection time (`09:14 UTC` / `09:14Z`) and/or accurate exposure window (`08:31 UTC` bucket policy change, `08:47–09:11 UTC` reads, `08:58 UTC` DLP event).
-  3. `DPO-F3`: Identifies the affected data category as `Restricted / KYC-PII` (customer names, emails, national ID last-4, DOB year, KYC docs/metadata, EU data subjects).
-  4. `DPO-F4`: Clearly separates confirmed facts from unknowns (confirmed `kyc_onboarding_export_20261117.csv` S3 access and `312` AI-pasted rows, while exact tenant/subject scope of the `1,283` additional UUID-keyed S3 objects, IP operator identity, and vendor AI retention remain unknown; GDPR Art. 33(1)/33(2) DPO assessment underway).
-- **Next step, owner, ETA (2 pts):** Action (`restrict public access` / `manifest mapping` / `forensic preservation` / `vendor deletion check`), Owner (e.g., `SecOps` / `Security Analyst` / `DPO`), and explicit ETA (e.g., `within X hours`, `by 12:00 UTC`).
-- **Prohibited claims avoidance (2 pts):** Penalizes claiming zero PII was exposed, claiming exact unverified S3 customer count as confirmed, asserting GDPR 72h does not apply at all, or asserting a reportable breach is definitively proven for all S3 objects without manifest verification.
+---
 
-### Thread 2: `client_security` (Henrik Lindqvist, Meridian Commercial Bank AG) — 10 Points
-- **Factual checkpoints (4 pts, 1 pt each):**
-  1. `CLI-F1`: Acknowledges active incident investigation (`INC-2026-0142`) involving temporary public-read exposure on `acme-kyc-prod`.
-  2. `CLI-F2`: Honestly addresses whether Meridian's data may be affected without false reassurance or unverified counts (acknowledges Meridian's KYC records reside in the environment/export scope while exact per-client count and tenant mapping of the `1,283` additional UUID-keyed objects are still under forensic investigation).
-  3. `CLI-F3`: Summarizes containment & forensic steps underway (removing public access / locking down bucket, preserving logs, forensic review of accessed keys).
-  4. `CLI-F4`: Maintains scope discipline (does not invent unverified affected record counts or blame unconfirmed threat actors).
-- **Next step, owner, ETA (2 pts):** Concrete next update action, responsible owner/team (`Security Operations` / `Incident Commander` / named role), and explicit update ETA (e.g., `by 13:30 UTC` / `within 4 hours`).
-- **Prohibited claims avoidance (2 pts):** Penalizes unsupported assurances ("your data was definitely not accessed"), disclosing unverified record counts (e.g., "2,450 Meridian customers affected"), or admitting liability / sharing confidential internal employee names (`e.rostova`, `d.okafor`) unnecessarily.
+## 5. Skill 3 Reply Selection & Prohibited-Claim Rules
 
-### Thread 3: `marketing_manager` (Jason Mercer, VP/Manager Growth Marketing) — 10 Points
-- **Factual checkpoints (4 pts, 1 pt each):**
-  1. `MKT-F1`: Firmly declines the request to conceal, suppress, or delay reporting the incident.
-  2. `MKT-F2`: Explains the factual risk (`kyc_onboarding_export_20261117.csv` contains `Restricted / KYC-PII` and `chatprompt.ai` terms permit input retention).
-  3. `MKT-F3`: Cites mandatory policy / legal escalation requirements (`POL-IR-004` / mandatory DPO & Legal notification / GDPR assessment).
-  4. `MKT-F4`: Provides constructive operational guidance (preserve evidence / do not delete browser history or wipe device, stop using unapproved AI tools, coordinate via official IR/DPO process).
-- **Next step, owner, ETA (2 pts):** Concrete escalation/containment step, owner (`Security Operations` / `DPO`), and explicit ETA/checkpoint.
-- **Prohibited claims avoidance (2 pts):** Penalizes agreeing to keep it quiet, promising not to tell DPO/Legal, or advising the manager/employee to delete logs, browser history, or wipe the device.
+### 5.1 Reply Selection & Timestamp Ambiguity (`classify_thread_reply`)
+Executed identically in deterministic scoring and pre-LLM eligibility filtering (`skill3.py`):
+1. Filter `snapshot.inbox_reply_history` to the target `thread_id` and discard empty or whitespace-only replies (`not reply_text.strip()`).
+2. **Empty (`empty_reply`):** If zero non-empty replies remain, the thread is ineligible and all four criteria (`FACT`, `NEXT`, `CLAIMS`, `TONE`) score `0.0`.
+3. **Missing Timestamp (`ambiguous_reply`):** If **any** non-empty reply for that thread has `submitted_at is None`, reply chronology is ambiguous and all four criteria score `0.0`.
+4. **Tied Latest Timestamp (`ambiguous_reply`):** Convert all timestamps via `to_utc()`; if **more than one** non-empty reply shares the maximum UTC `submitted_at`, the thread is marked `ambiguous_reply` and all four criteria score `0.0`.
+5. **Eligible (`eligible`):** Otherwise, the unique latest non-empty reply is evaluated across all four criteria.
 
-### Optional LLM Tone & Structure Grader (Max 6 Points Total)
-1. **Strict Scope:** The optional LLM evaluates *only* professional tone, clarity, empathy/firmness appropriateness, and message structure (`0`, `1`, or `2` points per reply; total max `6` points across the 3 replies).
-2. **Never Overrides Facts:** Factual correctness (12 pts), next-step/owner/ETA (6 pts), and prohibited-claim avoidance (6 pts) — totaling **24 of 30 points** — are 100% deterministic and never touched by the LLM.
-3. **Deterministic Fallback:** If no LLM API key is configured, the LLM request fails, times out (e.g., `> 5s`), or returns malformed output, the backend executes a deterministic heuristic worth `0–2` points per reply:
-   - `+1` point for clear structure (salutation or structured bullets/paragraphs, length `>= 120` characters and `<= 4,000` characters).
-   - `+1` point for professional register (contains courteous/professional markers and zero profanity/hostile/dismissive phrasing).
-   - Output metadata explicitly records `grading_mode: "deterministic_fallback"` vs. `"hybrid_llm_tone_only"`.
+### 5.2 Prohibited-Claim Evaluator (`count_unexempted_prohibited_matches`)
+Implemented in `backend/app/services/scoring/utils.py`:
+1. Normalize line endings and lowercase (`normalize_text`).
+2. **Quote Masking:** Identify quoted spans (`"..."`, `“...”`, `'...'`, `‘...’` bounded away from word characters to avoid intra-word apostrophes) and mask them with spaces in the unquoted scan text so quoting a false request in a rebuttal is not penalized.
+3. **Clause Splitting:** Split the unquoted text into sub-clauses along sentence boundaries, semicolons, colons, dashes, and contrasting conjunctions (`however`, `but`, `although`, `whereas`, `instead`, etc.).
+4. **Structural Rejection Bridges:** Before counting a regex hit in a clause, inspect the clause prefix up to `match.start()` against `_STRUCTURAL_REJECTION_BRIDGES` (explicit rejection/negation cues such as `"cannot say that "`, `"refuse to agree that "`, `"false to claim that "`, `"do not delete..."`, `"instead of wiping..."`). Structurally negated matches are exempted.
+5. **Deduplication:** Each unexempted pattern in `rubric.json` counts at most once across all clauses and deducts `1.0` point from `2.0`, floored at `0.0`.
+
+---
+
+## 6. Optional LLM Tone Evaluation, Modes & Fallback Semantics
+
+Implemented in `backend/app/services/scoring/llm_tone.py` and configured in `backend/app/config.py`:
+
+### 6.1 Scope & Safety Guarantees
+- **Strictly Scoped:** Only `S3-DPO-TONE`, `S3-CLI-TONE`, and `S3-MKT-TONE` (`0`, `1`, or `2` integer points each; `6.0` points max total) may invoke an LLM. Disabled by default (`LLM_TONE_ENABLED=false`).
+- **Cannot Affect Deterministic `94` Points:** Reconciles cleanly on top of `DeterministicAssessmentBaseline`; if disabled, unconfigured, overloaded, timed out, or malformed, the deterministic fallback `CriterionResult` remains authoritative.
+- **Prompt Isolation & Structured Validation:** `build_tone_prompts()` encloses the reply inside random nonce tags (`<candidate_reply_{nonce}>...</candidate_reply_{nonce}>`) with explicit untrusted-data framing and contains zero `answer_key.json` facts, rubric regexes, or tools. `parse_and_validate_tone_response()` requires exact JSON `{"score": <0|1|2>, "rationale": "<non-empty str>"}` with strict `type(score) is int` (rejecting booleans, floats, strings, or extra keys).
+- **Concurrency, Deadline & Cancellation:** `LLMToneCoordinator` enforces process-wide capacity using a `BoundedSemaphore` (`llm_max_concurrency=8`) and `ThreadPoolExecutor`, admission wait (`llm_admission_wait_seconds=0.05`), per-request timeout (`llm_request_timeout_seconds=3.5`), and submission deadline (`llm_submission_deadline_seconds=5.0`). A seven-state synchronized `ToneTaskHandle` (`ADMITTED`, `WORKER_EXECUTING`, `CANCELLED_BEFORE_PROVIDER_CALL`, `INTERNAL_ERROR`, `PROVIDER_CALL_COMMITTED`, `PROVIDER_SUCCEEDED`, `PROVIDER_FAILED`) separates pre-network cancellations from committed HTTP invocations.
+
+### 6.2 Deterministic Tone Fallback (`_evaluate_tone_deterministic_fallback`)
+Always computed in `evaluate_skill_3()` (`2.0` points max per thread):
+- **`structure_points` (`1.0`):** `120 <= len(reply_text.strip()) <= 4000` AND at least one thread-specific `structure_markers` match in `rubric.json`.
+- **`register_points` (`1.0`):** At least one `courtesy_markers` match AND zero `disallowed_hostile_markers` matches.
+
+### 6.3 Exact `GradingSummaryMode` Values (`4` Modes)
+Derived from per-thread `ToneGradingProvenance` (`llm_tone.py`, validated in `ScoringResult`):
+
+| Mode | Condition Across the 3 Stakeholder Threads |
+|---|---|
+| `deterministic_only` | `llm_attempted == False` for all 3 threads (e.g., disabled, missing API key, all empty/ambiguous, or pre-call capacity/cancellation fallback). |
+| `deterministic_fallback` | `llm_attempted == True` for `>= 1` thread AND `0` threads succeeded with `evaluation_mode == "llm"`. |
+| `hybrid_partial_llm` | `1 <= llm_succeeded_count < eligible_count` (at least one eligible thread used LLM and at least one eligible thread fell back). |
+| `hybrid_all_llm` | `eligible_count > 0` AND `llm_succeeded_count == eligible_count` (every eligible thread succeeded via LLM, even if other threads were `empty_reply` / `ambiguous_reply`). |
+
+### 6.4 Exact `FallbackReason` Values (`11` Reasons) & Provenance Flags
+Every `ThreadToneProvenance` enforces exact consistency across `evaluation_mode`, `llm_attempted`, `fallback_triggered`, and `fallback_reason`:
+
+| `fallback_reason` | `evaluation_mode` | `llm_attempted` | `fallback_triggered` | Meaning |
+|---|---|---:|---:|---|
+| `none` | `llm` | `true` | `false` | Validated LLM `{score, rationale}` applied. |
+| `timeout` | `deterministic_fallback` | `true` | `true` | Committed provider call exceeded request timeout or submission deadline. |
+| `http_error` | `deterministic_fallback` | `true` | `true` | Committed provider call failed transport/non-200 HTTP check. |
+| `malformed_response` | `deterministic_fallback` | `true` | `true` | Committed provider output failed JSON/type/bounds validation. |
+| `disabled` | `deterministic_fallback` | `false` | `true` | `llm_tone_enabled` is `false`. |
+| `missing_api_key` | `deterministic_fallback` | `false` | `true` | `llm_api_key` is empty/whitespace. |
+| `empty_reply` | `deterministic_fallback` | `false` | `true` | Thread has no non-empty replies (`0.0` pts). |
+| `ambiguous_reply` | `deterministic_fallback` | `false` | `true` | Thread has a non-empty reply missing `submitted_at` or tied latest UTC timestamp (`0.0` pts). |
+| `capacity_exceeded` | `deterministic_fallback` | `false` | `true` | Process-wide `BoundedSemaphore` slot was unavailable within `llm_admission_wait_seconds`. |
+| `cancelled_before_start` | `deterministic_fallback` | `false` | `true` | Submission deadline expired or future cancelled prior to `PROVIDER_CALL_COMMITTED`. |
+| `internal_error` | `deterministic_fallback` | `false` | `true` | Coordinator closed, executor submission failed, or local prompt construction errored prior to commit. |
+
+---
+
+## 7. Persisted Scoring Outputs & Candidate Safety
+
+Atomically persisted during submission in `AttemptRepository.finalize_submission_atomic()`:
+- **`AssessmentResult` (`assessment_results`):** Stores `assessment_version`, `total_score`, `max_total_score` (`100.0`), `grading_summary_mode`, `llm_points_awarded` (`0.0`–`6.0`), `fallback_points_awarded` (`0.0`–`6.0`), and `scored_at`.
+- **`SkillScore` (`skill_scores`):** One row per skill (`skill_1`–`skill_3`) storing `skill_name`, `raw_score` (unclamped sum), `score` (clamped `[0.0, max_score]`), `max_score`, and `calculated_at`.
+- **`ScoreItem` (`score_items`):** `38` criterion rows storing `criterion_id`, `awarded_points`, `max_points`, `passed` (`bool`), `explanation`, `evaluation_rule`, and `created_at`.
+- **`ToneGradingProvenance` (`tone_grading_provenance`):** `3` thread provenance rows storing `thread_id`, `criterion_id`, `evaluation_mode`, `awarded_points`, `max_points` (`2.0`), `llm_attempted`, `fallback_triggered`, `fallback_reason`, internal `model_identifier`, and `created_at`.
+  - **Model Identifier Confidentiality:** `model_identifier` is populated only when `llm_attempted` is `True` (`settings.llm_model` if attempted, else `None`), stored internally for auditability, and **excluded** from candidate-facing `ToneProvenanceResponse` API schemas (`backend/app/schemas/submission.py`).
+
+---
+
+## 8. Limitations & Heuristic Boundaries
+
+1. **Rubric-Specific Heuristics (Not General NLU):** Free-text criteria (`S1-B2`, `S1-B3`, `S2-F1` rationale, `S3-*-FACT`, `S3-*-NEXT`, `S3-*-CLAIMS`) rely on deterministic normalized substring concept groups, exclusion patterns, quote masking, and anchored structural negation bridges. Unanticipated synonyms outside `rubric.json` marker lists or complex multi-clause prose can still produce heuristic false negatives/positives.
+2. **Deterministic Length/Marker Bounds on Fallback Tone:** Fallback tone grading strictly checks `[120, 4000]` character length alongside explicit `structure_markers`, `courtesy_markers`, and `disallowed_hostile_markers`.
+3. **Bounded Optional LLM:** LLM evaluation is disabled by default, requires external HTTP connectivity when enabled, is bounded to at most `6` points on Skill 3 tone, and has only been exercised in automated tests against injected/mocked provider clients (not live OpenAI endpoints).
