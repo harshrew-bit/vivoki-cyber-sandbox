@@ -51,7 +51,7 @@ Two benign operational/unrelated events occurred in parallel to test signal-vs-n
 
 | Skill ID | Skill Name | Max Points | Core Assessment Focus |
 |---|---|---:|---|
-| `skill_1` | **Threat & Evidence Analysis** | 35 | Critical evidence opening & flagging (`E1`–`E4`), root-cause correlation (`E1`/`E2` → `E3`), red-herring discrimination (`E9`, `E10`), and fact-vs-assumption classification. |
+| `skill_1` | **Threat & Evidence Analysis** | 35 | Critical evidence opening & flagging (`E1`–`E4`), root-cause correlation (`E1` and `E3`, with `E2` providing supporting attribution context), red-herring discrimination (`E9`, `E10`), and fact-vs-assumption classification. |
 | `skill_2` | **Compliance & Risk Triage** | 35 | Triage of 5 findings (classification + severity), data sensitivity classification (`Restricted / KYC-PII`), regulatory/policy mapping (`GDPR Art. 33`, `SOC 2 CC6.1`, `POL-IR-004` vs. `HIPAA`/`PCI-DSS` distractors), DPO escalation & conditional 72-hour assessment, containment selection & ordering, and harmful-action penalties. |
 | `skill_3` | **Stakeholder & Crisis Communication** | 30 | Three 10-point stakeholder replies (`dpo_legal`, `client_security`, `marketing_manager`) scored for factual accuracy, next step/owner/ETA, avoidance of unsupported/prohibited claims, and professional tone/structure. |
 | **Total** | **CloudVault Assessment** | **100** | Deterministic evaluation with optional LLM tone/structure grading capped at 6 points total. |
@@ -60,7 +60,7 @@ Two benign operational/unrelated events occurred in parallel to test signal-vs-n
 
 ## 4. Candidate Workflow Architecture
 
-In future implementation phases, the sandbox exposes the following candidate actions (all recorded as structured submission state for deterministic scoring):
+The sandbox exposes the following candidate actions (all persisted as workspace actions and structured submission state for evaluation):
 
 1. **Evidence Vault Investigation**
    - Open evidence files (`E1`–`E10`); opening is tracked before flagging is permitted to earn points.

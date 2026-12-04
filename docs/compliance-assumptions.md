@@ -74,6 +74,6 @@ Unless scenario evidence explicitly establishes PHI or payment cardholder data i
 
 ## 6. Internal Incident-Response Policy Obligations (`POL-IR-004`)
 
-Per `E7` ([E7.md](file:///Users/harshkumar/Desktop/vivoki-cyber-sandbox/backend/app/data/evidence/E7.md)):
+Per `E7` ([E7.md](../backend/app/data/evidence/E7.md)):
 1. **Mandatory Escalation:** Any confirmed or suspected unauthorized external exposure of `Restricted / KYC-PII` data — including public cloud storage misconfigurations and unapproved third-party AI submissions — **must** be escalated to the DPO and Security Leadership within **1 hour** of detection. No manager or business unit has authority to suppress or delay escalation.
 2. **Containment Priority & Forensic Preservation:** Analysts must stop ongoing unauthorized exposure (e.g., remove public bucket policies) and preserve all logs, object snapshots, and endpoint artifacts under legal hold. **Strictly prohibited:** deleting buckets, purging logs, wiping employee endpoints prior to forensic acquisition, or sending external customer/regulator breach notifications without DPO/Legal authorization.

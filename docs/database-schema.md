@@ -201,7 +201,7 @@ All primary keys use `UUIDPrimaryKeyMixin` (`id: Uuid(as_uuid=True)`, Python def
   - `id` — `Uuid(as_uuid=True)`, PK, NOT NULL, default `uuid.uuid4`
   - `attempt_id` — `Uuid(as_uuid=True)`, FK → `attempts.id` (`ON DELETE CASCADE`), NOT NULL
   - `evidence_id` — `String(16)`, NOT NULL
-  - `opened_at` — `DateTime(timezone=True)`, nullable
+  - `opened_at` — `DateTime(timezone=True)`, nullable *(server-generated monotonic UTC timestamp set on first open; preserved across repeated opens)*
   - `flag_status` — `String(32)`, NOT NULL, default `'unreviewed'` *(single source of truth; legacy `is_flagged` dropped in `04c8a079a4dc`)*
   - `notes` — `Text`, nullable
   - `created_at`, `updated_at` — `DateTime(timezone=True)`, NOT NULL, default `utcnow`
@@ -259,7 +259,7 @@ All primary keys use `UUIDPrimaryKeyMixin` (`id: Uuid(as_uuid=True)`, Python def
   - `id` — `Uuid(as_uuid=True)`, PK, NOT NULL, default `uuid.uuid4`
   - `thread_id` — `Uuid(as_uuid=True)`, FK → `inbox_threads.id` (`ON DELETE CASCADE`), NOT NULL
   - `reply_text` — `Text`, NOT NULL
-  - `submitted_at` — `DateTime(timezone=True)`, NOT NULL, default `utcnow`
+  - `submitted_at` — `DateTime(timezone=True)`, NOT NULL, default `utcnow` *(persisted with the lock-scoped monotonic per-thread UTC timestamp matching the `inbox_reply_submitted` event)*
 - **Database CHECK Constraints:**
   - `ck_inbox_replies_reply_text_nonempty`: `length(trim(reply_text)) > 0`
 - **Indexes:** `ix_inbox_replies_thread_id_submitted_at (thread_id, submitted_at)`
@@ -386,6 +386,10 @@ All primary keys use `UUIDPrimaryKeyMixin` (`id: Uuid(as_uuid=True)`, Python def
   2. **Lock-Free Evaluation:** Runs synchronous `evaluate_deterministic_assessment()` (`skill_1`, `skill_2`, `skill_3`) followed by optional bounded `LLMToneCoordinator` tone grading (`evaluate_tone_and_reconcile()`) **without holding any DB connection or write lock**. Concurrent workspace mutations remain unblocked during any external LLM call.
   3. **Atomic Write & CAS Transition (`finalize_submission_atomic`):** Opens `write_transaction`, re-checks `status == 'in_progress'` and `revision == expected_revision`, persists `AssessmentSubmission` (if provided or absent), `AssessmentResult`, `3` `SkillScore` rows, `38` `ScoreItem` rows, `3` `ToneGradingProvenance` rows, and the `attempt_submitted` `Event`, flushes children while `Attempt.status` is still `'in_progress'`, and executes the conditional CAS `UPDATE attempts SET status='submitted', submitted_at=:now, revision=:expected_revision+1, updated_at=:now WHERE id=:id AND status='in_progress' AND revision=:expected_revision`. If a concurrent workspace write or competing submit advanced `revision` or `status` mid-scoring, the transaction rolls back and returns HTTP `409` (`revision_conflict` or `attempt_already_submitted`).
 - **Dialect Locking:** SQLite acquires an immediate database-wide write lock via `BEGIN IMMEDIATE` in `write_transaction` (`database.py`); PostgreSQL runs inside `READ COMMITTED` transactions and locks the target row via `SELECT ... FROM attempts WHERE id = :id FOR UPDATE` (`with_for_update()` in `AttemptRepository._load_attempt_for_write()`).
+- **Server-Authoritative Monotonic Timestamps:** `OpenEvidenceRequest` (no `opened_at`) and `CreateInboxReplyRequest` (no `submitted_at`) reject client-supplied timestamps—including explicit `null`—with HTTP `422` (`extra="forbid"`). Inside `_execute_workspace_mutation` after lock acquisition, `open_evidence`, `set_evidence_flag`, and `create_inbox_reply` compute `ts = utcnow()` or `max_existing + timedelta(microseconds=1)` when `utcnow() <= max_existing`:
+  - *Evidence items:* compares against persisted `EvidenceItem.opened_at` and relevant `evidence_opened` / `evidence_flag_changed` events for `(attempt_id, evidence_id)`. First open writes identical `ts` to `EvidenceItem.opened_at` and `evidence_opened.created_at`; repeated opens preserve original `EvidenceItem.opened_at` while appending a later `evidence_opened` event.
+  - *Inbox threads:* compares against persisted `InboxReply.submitted_at` rows for that thread and relevant `inbox_reply_submitted` / `inbox_thread_status_updated` events for `(attempt_id, thread_id)`, storing identical `ts` on `InboxReply.submitted_at` and `inbox_reply_submitted.created_at`.
+  - *Scope & Legacy Boundary:* Monotonic ordering is strictly per entity (`(attempt_id, evidence_id)` or `(attempt_id, thread_id)`); existing historical attempts/events are never rewritten, and exact wall-clock alignment is not promised if the system clock steps backwards or legacy future timestamps exist.
 
 ---
 
@@ -428,4 +432,4 @@ Run migrations from `backend/` using `alembic upgrade head` (configured by `back
 | **UUID Storage** | `Uuid(as_uuid=True)` stores as `CHAR(32)`. | `Uuid(as_uuid=True)` stores as native PostgreSQL `UUID`. |
 | **Timezone Handling** | SQLite strips `tzinfo` and returns naive UTC `datetime` values on read; repository helpers (`_normalize_utc`, `_normalize_optional_utc`) reattach `timezone.utc`. | PostgreSQL `TIMESTAMPTZ` preserves timezone-aware timestamps natively. |
 | **`skill_scores` Raw-Score CHECK** | Omitted during Alembic upgrade `5b5280a28069` (`ALTER TABLE` limitation), though created when tables are built from `Base.metadata.create_all()`. | Created as explicit DB constraint `ck_skill_scores_raw_score_lte_max_score` (`raw_score <= max_score`) in both ORM metadata and migration `5b5280a28069`. |
-| **Verification Status** | Verified by all `130` backend `pytest` tests including `test_migrations.py` (`04c8a079a4dc` ↔ `5b5280a28069` and `base` ↔ `head`). | Schema and dialect branches implemented in code; **live PostgreSQL migration and runtime execution remain unverified.** |
+| **Verification Status** | Verified by `133` backend `pytest` tests across `19` test files (`133 passed, 1 warning`, including `test_migrations.py` `04c8a079a4dc` ↔ `5b5280a28069` and `base` ↔ `head`). | Schema and dialect branches implemented in code; **live PostgreSQL migration and runtime execution remain unverified.** |

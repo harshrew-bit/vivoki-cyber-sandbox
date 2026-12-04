@@ -52,7 +52,7 @@ The candidate interface exposes four primary workspace views and an overview tab
 |---|---|---|
 | **Frontend** | Next.js (`^15.3.0`, built on `15.5.29`), React (`^19.1.0`), TypeScript (`^5.8.3`), Tailwind CSS (`^4.1.0`, `@tailwindcss/postcss`), `lucide-react` (`^0.487.0`), `react-markdown` (`^10.1.0`), `remark-gfm` (`^4.0.1`) | App Router (`/` and `/attempts/[attemptId]`) + server-side `/api/[...path]` proxy. |
 | **Backend** | FastAPI (`>=0.115.0,<1.0.0`), Uvicorn (`>=0.32.0,<1.0.0`), Pydantic (`>=2.9.0,<3.0.0`), `pydantic-settings` (`>=2.6.0,<3.0.0`), SQLAlchemy (`>=2.0.35,<2.1.0`), Alembic (`>=1.14.0,<2.0.0`), `httpx` (`>=0.27.0,<1.0.0`) | Synchronous FastAPI routes, DI via `dependencies.py`, isolated data loaders, bounded `LLMToneCoordinator`. |
-| **Database (Local Verified)** | SQLite (`sqlite:///./cloudvault.db` default) | SQLite is the independently tested database configuration (`WAL` journal mode on file-backed databases, `PRAGMA foreign_keys=ON`, and `BEGIN IMMEDIATE` write locking configured in `database.py`, backed by dedicated model, constraint, migration, and concurrency tests within the `130`-test backend suite). |
+| **Database (Local Verified)** | SQLite (`sqlite:///./cloudvault.db` default) | SQLite is the independently tested database configuration (`WAL` journal mode on file-backed databases, `PRAGMA foreign_keys=ON`, and `BEGIN IMMEDIATE` write locking configured in `database.py`, backed by dedicated model, constraint, migration, and concurrency tests within the `133`-test backend suite). |
 | **Testing & Tooling** | `pytest` (`>=8.3.0,<9.0.0`), Vitest (`^3.1.1`), `@testing-library/react` (`^16.3.0`), `jsdom` (`^26.1.0`), ESLint (`^9.24.0`, `eslint-config-next`) | Backend unit/repository/API tests and mocked-API frontend component/store tests. |
 
 ### Implemented Paths Not Live-Verified in This Repository
@@ -207,7 +207,7 @@ npm run start
 cd backend
 ./.venv/bin/pytest -v
 ```
-- **Latest verified run:** `130 passed, 1 warning` across `19` test files (pre-existing `StarletteDeprecationWarning` from `fastapi/testclient.py`). Covers data-loader immutability, DB models & ORM listeners, Alembic SQLite migrations, deterministic evaluators (`skill1`–`skill3`), concurrency/CAS races, and mocked `LLMToneCoordinator` failure/timeout/fallback handling.
+- **Latest verified run:** `133 passed, 1 warning` across `19` test files (pre-existing `StarletteDeprecationWarning` from `fastapi/testclient.py`). Covers data-loader immutability, DB models & ORM listeners, Alembic SQLite migrations, deterministic evaluators (`skill1`–`skill3`), concurrency/CAS races, and mocked `LLMToneCoordinator` failure/timeout/fallback handling.
 
 ### Frontend Suite (`Vitest`, TypeScript, ESLint, Next.js Production Build)
 ```bash
@@ -234,7 +234,7 @@ This repository implements an evaluation sandbox and **must not be treated as pr
 - **No Authentication, Session Binding, or Rate Limiting:** As documented in `backend/app/api/routes/attempts.py`, API routes are unauthenticated and UUID-scoped. Anyone holding an `attempt_id` can read or mutate that in-progress attempt, and `POST /api/attempts` has no auth or rate limiting.
 - **Candidate-Safe API Separation:** `GET /api/scenario` uses `candidate_content_loader.py` (physically stripping `assessment_expectations` and isolating away `rubric.json` and `answer_key.json`), and `ToneProvenanceResponse` omits `model_identifier`. Candidate UI components display no answer keys or expected classifications before submission.
 - **ORM Listener Limitations:** Submitted-attempt immutability (`Attempt` and all child tables) and append-only `Event` protection are enforced in SQLAlchemy ORM listeners and repository/service CAS checks—not database triggers or DB role permissions. Direct SQL or bulk SQL `UPDATE`/`DELETE` bypasses ORM listeners.
-- **PostgreSQL Not Live-Tested:** All `130` backend tests and Alembic migration checks execute against SQLite (`isolated_db_url`). Live PostgreSQL execution, lock behavior, and Alembic upgrades on PostgreSQL remain unverified.
+- **PostgreSQL Not Live-Tested:** All `133` backend tests and Alembic migration checks execute against SQLite (`isolated_db_url`). Live PostgreSQL execution, lock behavior, and Alembic upgrades on PostgreSQL remain unverified.
 - **External LLM Calls Not Live-Tested:** External OpenAI-compatible HTTP calls have only been tested using injected fake clients and `httpx.MockTransport`, never against a live external LLM endpoint.
 - **Process-Local LLM Concurrency Control:** `LLMToneCoordinator` bounds concurrency via an in-process `threading.BoundedSemaphore` and `ThreadPoolExecutor`; capacity limits do not coordinate across multiple backend processes or workers.
 - **No Browser-Based End-to-End Test Suite:** Frontend tests run in `jsdom` with mocked API clients; there is currently no automated Playwright/Cypress suite driving a live browser against running Next.js and FastAPI servers.

@@ -74,6 +74,7 @@ Evaluated by `evaluate_skill_1()` in `backend/app/services/scoring/skill1.py`.
   4. Walking backwards across contiguous `{"flagged_critical"}` timestamp groups yields `active_flag_at`, the start of the active critical-flag streak.
   5. **Strict Inequality:** Requires **`first_opened_at < active_flag_at`**. Identical timestamps (`first_opened_at == active_flag_at`) or flagging before opening fail (`0.0` points).
 - **Supporting Evidence (`E5`–`E8`):** Flagging or ignoring supporting context artifacts (`E5`–`E8`) earns `0.0` points and incurs `0.0` penalty (they have no `ScoreItem` entries).
+- **Server-Authoritative Input Enforcement (`OpenEvidenceRequest`):** HTTP requests to open evidence do not accept `opened_at` (including explicit `null`, which fails with HTTP `422` under `extra="forbid"`). Inside the serialized repository write transaction after acquiring the attempt lock, `AttemptRepository.open_evidence` and `set_evidence_flag` compute monotonic per-evidence UTC timestamps comparing persisted `EvidenceItem.opened_at` and relevant evidence events (`evidence_opened`, `evidence_flag_changed`). The first open writes the same timestamp to `EvidenceItem.opened_at` and `evidence_opened.created_at`, while repeated opens preserve the original `EvidenceItem.opened_at` and append a later `evidence_opened` event without rewriting historical attempts. `_derive_opened_before_active_flag` keeps all strict checks unchanged to protect against legacy or inconsistent persisted state.
 
 ---
 
@@ -148,6 +149,9 @@ Executed identically in deterministic scoring and pre-LLM eligibility filtering 
 3. **Missing Timestamp (`ambiguous_reply`):** If **any** non-empty reply for that thread has `submitted_at is None`, reply chronology is ambiguous and all four criteria score `0.0`.
 4. **Tied Latest Timestamp (`ambiguous_reply`):** Convert all timestamps via `to_utc()`; if **more than one** non-empty reply shares the maximum UTC `submitted_at`, the thread is marked `ambiguous_reply` and all four criteria score `0.0`.
 5. **Eligible (`eligible`):** Otherwise, the unique latest non-empty reply is evaluated across all four criteria.
+
+> [!NOTE]
+> **Server-Authoritative Reply Timestamps:** `CreateInboxReplyRequest` rejects `submitted_at` (including explicit `null`) with HTTP `422` (`extra="forbid"`). `AttemptRepository.create_inbox_reply` generates monotonic per-thread UTC timestamps inside the write lock after comparing against persisted `InboxReply.submitted_at` rows and relevant inbox events (`inbox_reply_submitted`, `inbox_thread_status_updated`), writing identical timestamps to `InboxReply.submitted_at` and `inbox_reply_submitted.created_at` without rewriting historical attempts. This prevents API clients from backdating replies or creating server-tick ties while preserving `classify_thread_reply`'s strict missing/tied timestamp checks unchanged for legacy or direct-DB state (ordering is strictly per thread rather than exact wall-clock time if the host clock steps backwards or legacy future timestamps exist).
 
 ### 5.2 Prohibited-Claim Evaluator (`count_unexempted_prohibited_matches`)
 Implemented in `backend/app/services/scoring/utils.py`:
