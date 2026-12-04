@@ -1,0 +1,300 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { AlertTriangle, Lock, RefreshCw, ArrowLeft } from "lucide-react";
+import { CloudVaultApiClient, apiClient } from "@/lib/api/client";
+import type { CandidateScenarioResponse } from "@/lib/api/types";
+import {
+  AttemptStoreProvider,
+  useAttemptStore,
+} from "@/lib/state/attempt-store";
+import { AppShell } from "@/components/shell/AppShell";
+import { ConflictBanner } from "@/components/shell/ConflictBanner";
+import { WorkspaceNav } from "@/components/shell/WorkspaceNav";
+
+export interface AttemptWorkspaceShellProps {
+  attemptId: string;
+  client?: CloudVaultApiClient;
+  initialScenario?: CandidateScenarioResponse | null;
+}
+
+function AttemptWorkspaceView() {
+  const {
+    state,
+    isReadOnly,
+    isMutating,
+    rehydrate,
+    dismissConflict,
+    dismissMutationError,
+  } = useAttemptStore();
+
+  const { scenario, attempt, loadStatus, loadError, conflict, mutationError } =
+    state;
+
+  if (loadStatus === "loading" || loadStatus === "idle") {
+    return (
+      <AppShell attemptId={state.attemptId}>
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-8 text-sm text-[var(--cv-ink-secondary)]"
+        >
+          Hydrating attempt state and revision history...
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (loadStatus === "not_found") {
+    return (
+      <AppShell attemptId={state.attemptId}>
+        <section
+          role="alert"
+          className="max-w-xl space-y-4 rounded-[var(--cv-radius-md)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-paper)] p-6 text-sm"
+        >
+          <div className="space-y-1">
+            <h1 className="text-base font-medium text-[var(--cv-ink-primary)]">
+              Assessment attempt not found
+            </h1>
+            <p className="text-[var(--cv-ink-secondary)]">
+              {loadError ??
+                "The requested attempt identifier does not exist or is no longer available."}
+            </p>
+          </div>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--cv-ink-primary)] hover:bg-[var(--cv-surface-subtle)]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Return to Scenario Briefing</span>
+          </Link>
+        </section>
+      </AppShell>
+    );
+  }
+
+  if (loadStatus === "error" || !attempt || !scenario) {
+    return (
+      <AppShell attemptId={state.attemptId}>
+        <section
+          role="alert"
+          className="max-w-xl space-y-4 rounded-[var(--cv-radius-md)] border border-[var(--cv-crimson-border)] bg-[var(--cv-crimson-bg)] p-6 text-sm"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--cv-crimson-ink)]"
+              aria-hidden="true"
+            />
+            <div className="space-y-1">
+              <h1 className="font-medium text-[var(--cv-ink-primary)]">
+                Could not load attempt workspace
+              </h1>
+              <p className="text-[var(--cv-ink-secondary)]">
+                {loadError ?? "An unexpected error prevented workspace hydration."}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void rehydrate()}
+              className="inline-flex items-center gap-1.5 rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] px-3.5 py-2 text-xs font-medium text-[var(--cv-ink-primary)] hover:bg-[var(--cv-surface-paper)]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Retry Hydration</span>
+            </button>
+            <Link
+              href="/"
+              className="text-xs font-medium text-[var(--cv-ink-secondary)] underline hover:text-[var(--cv-ink-primary)]"
+            >
+              Back to Briefing
+            </Link>
+          </div>
+        </section>
+      </AppShell>
+    );
+  }
+
+  return (
+    <AppShell
+      assessmentTitle={scenario.title}
+      incidentId={scenario.incident.incident_id}
+      candidateRole={scenario.incident.candidate_role}
+      attemptId={attempt.attempt_id}
+      attemptStatus={attempt.status}
+      revision={attempt.revision}
+      isMutating={isMutating}
+    >
+      <div className="space-y-6">
+        <ConflictBanner
+          conflict={conflict}
+          mutationError={mutationError}
+          onRefresh={() => void rehydrate()}
+          onDismissConflict={dismissConflict}
+          onDismissMutationError={dismissMutationError}
+          isBusy={isMutating}
+        />
+
+        {isReadOnly ? (
+          <section
+            aria-label="Read-only submitted notice"
+            className="rounded-[var(--cv-radius-md)] border border-[var(--cv-amber-border)] bg-[var(--cv-amber-bg)] px-4 py-3 text-sm"
+          >
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                <Lock
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--cv-amber-ink)]"
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="font-medium text-[var(--cv-ink-primary)]">
+                    Attempt submitted — workspace locked in read-only mode
+                  </p>
+                  <p className="text-xs text-[var(--cv-ink-secondary)]">
+                    Submitted at{" "}
+                    <span className="font-mono tabular-nums">
+                      {attempt.submitted_at ?? "recorded timestamp"}
+                    </span>
+                    . Further mutations are disabled.
+                  </p>
+                </div>
+              </div>
+              {attempt.result ? (
+                <div className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-amber-border)] bg-[var(--cv-surface-paper)] px-3 py-1.5 font-mono text-xs text-[var(--cv-ink-primary)] tabular-nums">
+                  Score: {attempt.result.total_score}/
+                  {attempt.result.max_total_score} (
+                  {attempt.result.grading_summary_mode})
+                </div>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
+        <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+          <aside className="space-y-4">
+            <WorkspaceNav />
+
+            <section className="rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-4 shadow-[var(--cv-shadow-hairline)]">
+              <h2 className="border-b border-[var(--cv-border)] pb-2 text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]">
+                Hydrated State Snapshot
+              </h2>
+              <dl className="mt-3 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <dt className="text-[var(--cv-ink-secondary)]">Confirmed Revision</dt>
+                  <dd className="font-mono font-medium text-[var(--cv-ink-primary)] tabular-nums">
+                    {attempt.revision}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-[var(--cv-ink-secondary)]">Tracked Evidence</dt>
+                  <dd className="font-mono text-[var(--cv-ink-primary)] tabular-nums">
+                    {attempt.evidence_items.length} / {scenario.evidence.length}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-[var(--cv-ink-secondary)]">Triage Decisions</dt>
+                  <dd className="font-mono text-[var(--cv-ink-primary)] tabular-nums">
+                    {attempt.triage_decisions.length} / {scenario.triage_findings.length}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-[var(--cv-ink-secondary)]">Inbox Threads</dt>
+                  <dd className="font-mono text-[var(--cv-ink-primary)] tabular-nums">
+                    {attempt.inbox_threads.length}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between">
+                  <dt className="text-[var(--cv-ink-secondary)]">Started (UTC)</dt>
+                  <dd className="font-mono text-[var(--cv-ink-secondary)] tabular-nums">
+                    {attempt.started_at}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          </aside>
+
+          <section className="space-y-6 rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-6 shadow-[var(--cv-shadow-hairline)] sm:p-8">
+            <div className="flex flex-col gap-3 border-b border-[var(--cv-border)] pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]">
+                  Active Workspace Foundation
+                </p>
+                <h2 className="mt-1 text-lg font-medium tracking-tight text-[var(--cv-ink-primary)]">
+                  {scenario.incident.incident_id} — {scenario.organization.name}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => void rehydrate()}
+                className="inline-flex items-center gap-1.5 self-start rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--cv-ink-primary)] hover:bg-[var(--cv-surface-subtle)]"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Sync Attempt State</span>
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]">
+                Incident Context
+              </h3>
+              <p className="text-sm leading-relaxed text-[var(--cv-ink-secondary)]">
+                {scenario.incident.summary}
+              </p>
+            </div>
+
+            <div className="space-y-3 border-t border-[var(--cv-border)] pt-5">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]">
+                Initial Stakeholder Queue ({attempt.inbox_threads.length})
+              </h3>
+              <div className="divide-y divide-[var(--cv-border)] rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)] bg-[var(--cv-surface-elevated)]">
+                {attempt.inbox_threads.map((thread) => (
+                  <div
+                    key={thread.thread_id}
+                    className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-[var(--cv-ink-primary)]">
+                        {thread.subject}
+                      </p>
+                      <p className="text-xs text-[var(--cv-ink-secondary)]">
+                        <span className="font-mono">{thread.thread_id}</span> ·{" "}
+                        {thread.stakeholder_role}
+                      </p>
+                    </div>
+                    <span className="self-start rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] px-2 py-0.5 font-mono text-xs text-[var(--cv-ink-secondary)] sm:self-center">
+                      {thread.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)] bg-[var(--cv-surface-muted)] px-4 py-3 text-xs text-[var(--cv-ink-secondary)]">
+              Workspace modules for Evidence Vault, Triage Workspace, Stakeholder Inbox,
+              and Assessment Summary are intentionally deferred to upcoming implementation
+              phases. The revision-aware state store and mutation client for all 7
+              workspace endpoints are active and ready for module integration.
+            </div>
+          </section>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
+
+export function AttemptWorkspaceShell({
+  attemptId,
+  client = apiClient,
+  initialScenario = null,
+}: AttemptWorkspaceShellProps) {
+  return (
+    <AttemptStoreProvider
+      attemptId={attemptId}
+      client={client}
+      initialScenario={initialScenario}
+    >
+      <AttemptWorkspaceView />
+    </AttemptStoreProvider>
+  );
+}
