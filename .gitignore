@@ -17,9 +17,13 @@ node_modules/
 out/
 .turbo/
 
-# Build artifacts
+# TypeScript incremental build cache
+*.tsbuildinfo
+
+# Build artifacts & review archives
 dist/
 build/
+*.zip
 
 # IDE
 .idea/
@@ -30,5 +34,8 @@ build/
 
 # Database
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite
 *.sqlite3
