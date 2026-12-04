@@ -12,6 +12,7 @@ from app.services.scoring.contracts import (
     CRITERION_SPECS,
     AssessmentSnapshot,
     CriterionResult,
+    DeterministicAssessmentBaseline,
     EvidenceEventSnapshot,
     EvidenceItemSnapshot,
     InboxReplySnapshot,
@@ -602,3 +603,259 @@ def test_inbox_reply_history_immutability_and_round_trip_serialization() -> None
     assert restored_from_json == snapshot
     assert restored_from_json.inbox_reply_history[0].submitted_at == r1.submitted_at
     assert restored_from_json.inbox_reply_history[1].submitted_at is None
+
+
+def test_deterministic_baseline_contract_and_cannot_masquerade_as_scoring_result() -> None:
+    s1 = SkillScoreResult(
+        skill_id="skill_1",
+        skill_name="Threat & Evidence Analysis",
+        raw_score=35.0,
+        score=35.0,
+        max_score=35.0,
+        items=_build_full_skill_items("skill_1"),
+    )
+    s2 = SkillScoreResult(
+        skill_id="skill_2",
+        skill_name="Compliance & Risk Triage",
+        raw_score=35.0,
+        score=35.0,
+        max_score=35.0,
+        items=_build_full_skill_items("skill_2"),
+    )
+    s3 = SkillScoreResult(
+        skill_id="skill_3",
+        skill_name="Stakeholder & Crisis Communication",
+        raw_score=28.0,
+        score=28.0,
+        max_score=30.0,
+        items=_build_full_skill_items(
+            "skill_3",
+            overrides={"S3-DPO-TONE": 2.0, "S3-CLI-TONE": 1.0, "S3-MKT-TONE": 1.0},
+        ),
+    )
+
+    raw_elig = {
+        "dpo_legal": "eligible",
+        "client_security": "eligible",
+        "marketing_manager": "ambiguous_reply",
+    }
+    baseline = DeterministicAssessmentBaseline(
+        attempt_id=uuid.uuid4(),
+        assessment_version="1.0.0",
+        skill_scores=(s1, s2, s3),
+        deterministic_total_score=98.0,
+        llm_points_awarded=0.0,
+        fallback_points_awarded=4.0,
+        thread_eligibility=raw_elig,
+    )
+    assert isinstance(baseline.thread_eligibility, MappingProxyType)
+    raw_elig["dpo_legal"] = "empty_reply"
+    assert baseline.thread_eligibility["dpo_legal"] == "eligible"
+
+    # Cannot assign non-zero llm_points_awarded or pass baseline into ScoringResult
+    with pytest.raises(ValidationError):
+        DeterministicAssessmentBaseline(
+            attempt_id=baseline.attempt_id,
+            assessment_version="1.0.0",
+            skill_scores=(s1, s2, s3),
+            deterministic_total_score=98.0,
+            llm_points_awarded=1.0,
+            fallback_points_awarded=4.0,
+            thread_eligibility=dict(baseline.thread_eligibility),
+        )
+
+    with pytest.raises(ValidationError):
+        ScoringResult.model_validate(baseline.model_dump())
+
+
+def test_extended_fallback_reasons_and_four_grading_summary_modes() -> None:
+    s1 = SkillScoreResult(
+        skill_id="skill_1",
+        skill_name="Threat & Evidence Analysis",
+        raw_score=35.0,
+        score=35.0,
+        max_score=35.0,
+        items=_build_full_skill_items("skill_1"),
+    )
+    s2 = SkillScoreResult(
+        skill_id="skill_2",
+        skill_name="Compliance & Risk Triage",
+        raw_score=35.0,
+        score=35.0,
+        max_score=35.0,
+        items=_build_full_skill_items("skill_2"),
+    )
+
+    # All non-attempted fallback reasons reject llm_attempted=True
+    for reason in (
+        "disabled",
+        "missing_api_key",
+        "empty_reply",
+        "ambiguous_reply",
+        "capacity_exceeded",
+        "cancelled_before_start",
+        "internal_error",
+    ):
+        prov = ThreadToneProvenance(
+            thread_id="dpo_legal",
+            criterion_id="S3-DPO-TONE",
+            evaluation_mode="deterministic_fallback",
+            awarded_points=1.0,
+            llm_attempted=False,
+            fallback_triggered=True,
+            fallback_reason=reason,  # type: ignore[arg-type]
+        )
+        assert prov.fallback_reason == reason
+        with pytest.raises(ValidationError, match="requires llm_attempted=False"):
+            ThreadToneProvenance(
+                thread_id="dpo_legal",
+                criterion_id="S3-DPO-TONE",
+                evaluation_mode="deterministic_fallback",
+                awarded_points=1.0,
+                llm_attempted=True,
+                fallback_triggered=True,
+                fallback_reason=reason,  # type: ignore[arg-type]
+            )
+
+    # 1) deterministic_only (provider_committed == 0)
+    s3_zero = SkillScoreResult(
+        skill_id="skill_3",
+        skill_name="Stakeholder & Crisis Communication",
+        raw_score=28.0,
+        score=28.0,
+        max_score=30.0,
+        items=_build_full_skill_items(
+            "skill_3",
+            overrides={"S3-DPO-TONE": 2.0, "S3-CLI-TONE": 1.0, "S3-MKT-TONE": 1.0},
+        ),
+    )
+    prov_det_only = (
+        ThreadToneProvenance(
+            thread_id="dpo_legal",
+            criterion_id="S3-DPO-TONE",
+            evaluation_mode="deterministic_fallback",
+            awarded_points=2.0,
+            llm_attempted=False,
+            fallback_triggered=True,
+            fallback_reason="disabled",
+        ),
+        ThreadToneProvenance(
+            thread_id="client_security",
+            criterion_id="S3-CLI-TONE",
+            evaluation_mode="deterministic_fallback",
+            awarded_points=1.0,
+            llm_attempted=False,
+            fallback_triggered=True,
+            fallback_reason="internal_error",
+        ),
+        ThreadToneProvenance(
+            thread_id="marketing_manager",
+            criterion_id="S3-MKT-TONE",
+            evaluation_mode="deterministic_fallback",
+            awarded_points=1.0,
+            llm_attempted=False,
+            fallback_triggered=True,
+            fallback_reason="cancelled_before_start",
+        ),
+    )
+    res_det_only = ScoringResult(
+        attempt_id=uuid.uuid4(),
+        assessment_version="1.0.0",
+        total_score=98.0,
+        grading_summary_mode="deterministic_only",
+        llm_points_awarded=0.0,
+        fallback_points_awarded=4.0,
+        tone_provenance=prov_det_only,
+        skill_scores=(s1, s2, s3_zero),
+    )
+    assert res_det_only.grading_summary_mode == "deterministic_only"
+
+    # 2) deterministic_fallback (provider_committed > 0, llm_succeeded == 0)
+    prov_det_fb = (
+        ThreadToneProvenance(
+            thread_id="dpo_legal",
+            criterion_id="S3-DPO-TONE",
+            evaluation_mode="deterministic_fallback",
+            awarded_points=2.0,
+            llm_attempted=True,
+            fallback_triggered=True,
+            fallback_reason="timeout",
+        ),
+        prov_det_only[1],
+        prov_det_only[2],
+    )
+    with pytest.raises(ValidationError, match="does not match provenance"):
+        ScoringResult(
+            attempt_id=uuid.uuid4(),
+            assessment_version="1.0.0",
+            total_score=98.0,
+            grading_summary_mode="deterministic_only",
+            llm_points_awarded=0.0,
+            fallback_points_awarded=4.0,
+            tone_provenance=prov_det_fb,
+            skill_scores=(s1, s2, s3_zero),
+        )
+    res_det_fb = ScoringResult(
+        attempt_id=uuid.uuid4(),
+        assessment_version="1.0.0",
+        total_score=98.0,
+        grading_summary_mode="deterministic_fallback",
+        llm_points_awarded=0.0,
+        fallback_points_awarded=4.0,
+        tone_provenance=prov_det_fb,
+        skill_scores=(s1, s2, s3_zero),
+    )
+    assert res_det_fb.grading_summary_mode == "deterministic_fallback"
+
+    # 3) hybrid_all_llm when 2 eligible threads use LLM and 1 thread is ambiguous_reply/empty_reply
+    s3_two_elig = SkillScoreResult(
+        skill_id="skill_3",
+        skill_name="Stakeholder & Crisis Communication",
+        raw_score=28.0,
+        score=28.0,
+        max_score=30.0,
+        items=_build_full_skill_items(
+            "skill_3",
+            overrides={"S3-DPO-TONE": 2.0, "S3-CLI-TONE": 2.0, "S3-MKT-TONE": 0.0},
+        ),
+    )
+    prov_all_elig = (
+        ThreadToneProvenance(
+            thread_id="dpo_legal",
+            criterion_id="S3-DPO-TONE",
+            evaluation_mode="llm",
+            awarded_points=2.0,
+            llm_attempted=True,
+            fallback_triggered=False,
+            fallback_reason="none",
+        ),
+        ThreadToneProvenance(
+            thread_id="client_security",
+            criterion_id="S3-CLI-TONE",
+            evaluation_mode="llm",
+            awarded_points=2.0,
+            llm_attempted=True,
+            fallback_triggered=False,
+            fallback_reason="none",
+        ),
+        ThreadToneProvenance(
+            thread_id="marketing_manager",
+            criterion_id="S3-MKT-TONE",
+            evaluation_mode="deterministic_fallback",
+            awarded_points=0.0,
+            llm_attempted=False,
+            fallback_triggered=True,
+            fallback_reason="ambiguous_reply",
+        ),
+    )
+    res_all_elig = ScoringResult(
+        attempt_id=uuid.uuid4(),
+        assessment_version="1.0.0",
+        total_score=98.0,
+        grading_summary_mode="hybrid_all_llm",
+        llm_points_awarded=4.0,
+        fallback_points_awarded=0.0,
+        tone_provenance=prov_all_elig,
+        skill_scores=(s1, s2, s3_two_elig),
+    )
+    assert res_all_elig.grading_summary_mode == "hybrid_all_llm"

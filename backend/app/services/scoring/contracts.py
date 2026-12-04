@@ -65,17 +65,24 @@ SkillId = Literal["skill_1", "skill_2", "skill_3"]
 ToneEvaluationMode = Literal["llm", "deterministic_fallback"]
 FallbackReason = Literal[
     "none",
+    "disabled",
     "missing_api_key",
     "empty_reply",
+    "ambiguous_reply",
+    "capacity_exceeded",
+    "cancelled_before_start",
+    "internal_error",
     "timeout",
     "http_error",
     "malformed_response",
 ]
 GradingSummaryMode = Literal[
     "deterministic_only",
+    "deterministic_fallback",
     "hybrid_partial_llm",
     "hybrid_all_llm",
 ]
+ThreadEligibility = Literal["eligible", "empty_reply", "ambiguous_reply"]
 
 THREAD_TO_TONE_CRITERION: dict[ThreadId, ToneCriterionId] = {
     "dpo_legal": "S3-DPO-TONE",
@@ -181,6 +188,11 @@ FrozenFactMap = Annotated[
 ]
 FrozenInboxReplyMap = Annotated[
     Mapping[ThreadId, str | None],
+    AfterValidator(_freeze_mapping),
+    PlainSerializer(_serialize_mapping, return_type=dict),
+]
+FrozenThreadEligibilityMap = Annotated[
+    Mapping[ThreadId, ThreadEligibility],
     AfterValidator(_freeze_mapping),
     PlainSerializer(_serialize_mapping, return_type=dict),
 ]
@@ -329,7 +341,19 @@ class ThreadToneProvenance(ImmutableBaseModel):
                 raise ValueError(
                     f"Fallback reason {self.fallback_reason!r} requires llm_attempted=True."
                 )
-            if self.fallback_reason in ("missing_api_key", "empty_reply") and self.llm_attempted:
+            if (
+                self.fallback_reason
+                in (
+                    "disabled",
+                    "missing_api_key",
+                    "empty_reply",
+                    "ambiguous_reply",
+                    "capacity_exceeded",
+                    "cancelled_before_start",
+                    "internal_error",
+                )
+                and self.llm_attempted
+            ):
                 raise ValueError(
                     f"Fallback reason {self.fallback_reason!r} requires llm_attempted=False."
                 )
@@ -422,6 +446,69 @@ class SkillScoreResult(ImmutableBaseModel):
         return self
 
 
+class DeterministicAssessmentBaseline(ImmutableBaseModel):
+    """Internal baseline emitted by the deterministic engine prior to optional LLM tone grading.
+
+    Deliberately excludes ``ThreadToneProvenance`` and ``GradingSummaryMode`` so
+    provisional results cannot satisfy final ``ScoringResult`` validation or be persisted.
+    """
+
+    attempt_id: uuid.UUID
+    assessment_version: str = Field(min_length=1, max_length=32)
+    skill_scores: tuple[SkillScoreResult, ...]
+    deterministic_total_score: float = Field(ge=0.0, le=100.0)
+    llm_points_awarded: float = Field(default=0.0, ge=0.0, le=0.0)
+    fallback_points_awarded: float = Field(ge=0.0, le=6.0)
+    thread_eligibility: FrozenThreadEligibilityMap
+
+    @model_validator(mode="after")
+    def _validate_baseline_reconciliation(self) -> "DeterministicAssessmentBaseline":
+        expected_skills = ("skill_1", "skill_2", "skill_3")
+        actual_skills = tuple(s.skill_id for s in self.skill_scores)
+        if set(actual_skills) != set(expected_skills) or len(actual_skills) != 3:
+            raise ValueError(
+                f"DeterministicAssessmentBaseline must include each of {expected_skills} exactly once."
+            )
+
+        seen_global_criteria: set[str] = set()
+        tone_sum = 0.0
+        tone_criterion_ids = set(THREAD_TO_TONE_CRITERION.values())
+        for skill in self.skill_scores:
+            for item in skill.items:
+                if item.criterion_id in seen_global_criteria:
+                    raise ValueError(f"Duplicate criterion_id {item.criterion_id!r} across skills.")
+                seen_global_criteria.add(item.criterion_id)
+                if item.criterion_id in tone_criterion_ids:
+                    tone_sum += item.awarded_points
+
+        expected_all = frozenset(CRITERION_SPECS.keys())
+        if seen_global_criteria != expected_all:
+            raise ValueError("DeterministicAssessmentBaseline must contain all 38 expected criteria.")
+
+        expected_total = sum(s.score for s in self.skill_scores)
+        if not math.isclose(self.deterministic_total_score, expected_total, abs_tol=1e-9):
+            raise ValueError(
+                f"deterministic_total_score ({self.deterministic_total_score}) != sum of skill scores ({expected_total})."
+            )
+
+        if not math.isclose(self.llm_points_awarded, 0.0, abs_tol=1e-9):
+            raise ValueError(
+                f"DeterministicAssessmentBaseline llm_points_awarded must be 0.0, got {self.llm_points_awarded}."
+            )
+
+        if not math.isclose(self.fallback_points_awarded, tone_sum, abs_tol=1e-9):
+            raise ValueError(
+                f"fallback_points_awarded ({self.fallback_points_awarded}) != deterministic tone sum ({tone_sum})."
+            )
+
+        expected_threads = {"dpo_legal", "client_security", "marketing_manager"}
+        if set(self.thread_eligibility.keys()) != expected_threads:
+            raise ValueError(
+                f"thread_eligibility must specify all threads {sorted(expected_threads)}."
+            )
+        return self
+
+
 class ScoringResult(ImmutableBaseModel):
     """Complete reconciled scoring result returned by the pure scoring engine."""
 
@@ -487,10 +574,18 @@ class ScoringResult(ImmutableBaseModel):
         if not math.isclose(self.fallback_points_awarded, fb_sum, abs_tol=1e-9):
             raise ValueError(f"fallback_points_awarded ({self.fallback_points_awarded}) != {fb_sum}.")
 
+        ineligible_reasons = {"empty_reply", "ambiguous_reply"}
+        eligible_count = sum(
+            1 for prov in self.tone_provenance if prov.fallback_reason not in ineligible_reasons
+        )
+        provider_committed_count = sum(1 for prov in self.tone_provenance if prov.llm_attempted)
+
         expected_summary: GradingSummaryMode
-        if llm_count == 0:
+        if provider_committed_count == 0:
             expected_summary = "deterministic_only"
-        elif llm_count == 3:
+        elif llm_count == 0:
+            expected_summary = "deterministic_fallback"
+        elif eligible_count > 0 and llm_count == eligible_count:
             expected_summary = "hybrid_all_llm"
         else:
             expected_summary = "hybrid_partial_llm"

@@ -21,6 +21,7 @@ from app.services.scoring.contracts import (
     CriterionResult,
     InboxReplySnapshot,
     SkillScoreResult,
+    ThreadEligibility,
 )
 from app.services.scoring.utils import (
     clamp_score,
@@ -37,23 +38,23 @@ _THREAD_CRITERION_IDS: dict[str, tuple[str, str, str, str]] = {
 }
 
 
-def _select_thread_reply(
+def classify_thread_reply(
     thread_id: str,
     reply_history: tuple[InboxReplySnapshot, ...],
-) -> tuple[str | None, str]:
-    """Deterministically select the unambiguous latest non-empty reply for ``thread_id``.
+) -> tuple[str | None, ThreadEligibility, str]:
+    """Deterministically classify eligibility and select the latest non-empty reply.
 
     Strict Timestamp Requirement:
         1. Filter ``reply_history`` to entries matching ``thread_id``.
         2. Ignore replies whose ``reply_text`` is empty or whitespace-only before
            performing any timestamp validation.
-        3. If no non-empty reply remains, return ``(None, reason)``.
+        3. If no non-empty reply remains, return ``(None, "empty_reply", reason)``.
         4. If any non-empty reply has ``submitted_at is None``, return
-           ``(None, reason)`` because chronological ordering cannot be guaranteed
-           without substituting tuple order, UUIDs, or current time.
+           ``(None, "ambiguous_reply", reason)``.
         5. Select the maximum UTC timestamp across non-empty replies; if multiple
-           non-empty replies share that latest timestamp, return ``(None, reason)``.
-        6. Otherwise return the uniquely latest non-empty reply's text.
+           non-empty replies share that latest timestamp, return
+           ``(None, "ambiguous_reply", reason)``.
+        6. Otherwise return ``(reply_text, "eligible", "")``.
     """
     non_empty_replies = [
         reply
@@ -61,11 +62,12 @@ def _select_thread_reply(
         if reply.thread_id == thread_id and reply.reply_text.strip()
     ]
     if not non_empty_replies:
-        return None, f"No non-empty reply submitted for thread '{thread_id}'."
+        return None, "empty_reply", f"No non-empty reply submitted for thread '{thread_id}'."
 
     if any(reply.submitted_at is None for reply in non_empty_replies):
         return (
             None,
+            "ambiguous_reply",
             f"Ambiguous reply chronology for thread '{thread_id}': "
             "at least one non-empty reply is missing submitted_at.",
         )
@@ -80,11 +82,29 @@ def _select_thread_reply(
     if len(latest_candidates) > 1:
         return (
             None,
+            "ambiguous_reply",
             f"Ambiguous reply chronology for thread '{thread_id}': "
             "multiple non-empty replies share the latest submitted_at timestamp.",
         )
 
-    return latest_candidates[0].reply_text, ""
+    return latest_candidates[0].reply_text, "eligible", ""
+
+
+def select_thread_reply(
+    thread_id: str,
+    reply_history: tuple[InboxReplySnapshot, ...],
+) -> tuple[str | None, str]:
+    """Deterministically select the unambiguous latest non-empty reply for ``thread_id``."""
+    selected_text, _eligibility, reason = classify_thread_reply(thread_id, reply_history)
+    return selected_text, reason
+
+
+def _select_thread_reply(
+    thread_id: str,
+    reply_history: tuple[InboxReplySnapshot, ...],
+) -> tuple[str | None, str]:
+    """Internal alias preserving backwards compatibility within Skill 3."""
+    return select_thread_reply(thread_id, reply_history)
 
 
 def _zero_thread_results(
