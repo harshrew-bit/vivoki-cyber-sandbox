@@ -12,7 +12,7 @@ Security & Integrity Note:
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import CheckConstraint, DateTime, Index, String, event, inspect
+from sqlalchemy import CheckConstraint, DateTime, Index, Integer, String, event, inspect
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utcnow
@@ -21,7 +21,8 @@ if TYPE_CHECKING:
     from app.models.event import Event
     from app.models.evidence import EvidenceItem
     from app.models.inbox import InboxThread
-    from app.models.score import SkillScore
+    from app.models.score import AssessmentResult, SkillScore, ToneGradingProvenance
+    from app.models.submission import AssessmentSubmission
     from app.models.triage import TriageDecision
 
 VALID_ATTEMPT_STATUSES: tuple[str, ...] = ("in_progress", "submitted")
@@ -39,6 +40,10 @@ class Attempt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             "(status != 'submitted') OR (submitted_at IS NOT NULL)",
             name="submitted_requires_timestamp",
+        ),
+        CheckConstraint(
+            "revision >= 1",
+            name="revision_positive",
         ),
         Index("ix_attempts_status_created_at", "status", "created_at"),
     )
@@ -61,6 +66,11 @@ class Attempt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         String(32),
         nullable=False,
         default="1.0.0",
+    )
+    revision: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
     )
 
     evidence_items: Mapped[list["EvidenceItem"]] = relationship(
@@ -87,6 +97,23 @@ class Attempt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         passive_deletes=True,
     )
     skill_scores: Mapped[list["SkillScore"]] = relationship(
+        back_populates="attempt",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    submission: Mapped["AssessmentSubmission | None"] = relationship(
+        back_populates="attempt",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    result: Mapped["AssessmentResult | None"] = relationship(
+        back_populates="attempt",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    tone_provenance: Mapped[list["ToneGradingProvenance"]] = relationship(
         back_populates="attempt",
         cascade="all, delete-orphan",
         passive_deletes=True,

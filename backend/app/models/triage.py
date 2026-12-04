@@ -1,12 +1,17 @@
 """TriageDecision model storing candidate classifications and severities for findings."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 import uuid
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String, Text, UniqueConstraint, Uuid, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.base import (
+    Base,
+    TimestampMixin,
+    UUIDPrimaryKeyMixin,
+    assert_attempt_mutable_via_connection,
+)
 
 if TYPE_CHECKING:
     from app.models.attempt import Attempt
@@ -66,3 +71,14 @@ class TriageDecision(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         if value is not None and value not in VALID_SEVERITIES:
             raise ValueError(f"Invalid severity: {value!r}")
         return value
+
+
+@event.listens_for(TriageDecision, "before_insert")
+@event.listens_for(TriageDecision, "before_update")
+@event.listens_for(TriageDecision, "before_delete")
+def _protect_submitted_attempt_triage(
+    _mapper: Any,
+    connection: Any,
+    target: TriageDecision,
+) -> None:
+    assert_attempt_mutable_via_connection(connection, target.attempt_id)

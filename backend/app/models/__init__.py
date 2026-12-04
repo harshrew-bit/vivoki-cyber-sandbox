@@ -5,10 +5,13 @@ from app.models.base import Base
 from app.models.event import Event
 from app.models.evidence import EvidenceItem
 from app.models.inbox import InboxReply, InboxThread
-from app.models.score import ScoreItem, SkillScore
+from app.models.score import AssessmentResult, ScoreItem, SkillScore, ToneGradingProvenance
+from app.models.submission import AssessmentSubmission
 from app.models.triage import TriageDecision
 
 __all__ = [
+    "AssessmentResult",
+    "AssessmentSubmission",
     "Attempt",
     "Base",
     "Event",
@@ -17,5 +20,6 @@ __all__ = [
     "InboxThread",
     "ScoreItem",
     "SkillScore",
+    "ToneGradingProvenance",
     "TriageDecision",
 ]

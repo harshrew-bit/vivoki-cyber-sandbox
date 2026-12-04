@@ -1,7 +1,7 @@
 """EvidenceItem model tracking candidate interactions with evidence artifacts."""
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 import uuid
 
 from sqlalchemy import (
@@ -13,10 +13,16 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    event,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.models.base import (
+    Base,
+    TimestampMixin,
+    UUIDPrimaryKeyMixin,
+    assert_attempt_mutable_via_connection,
+)
 
 if TYPE_CHECKING:
     from app.models.attempt import Attempt
@@ -68,3 +74,14 @@ class EvidenceItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         if value not in VALID_FLAG_STATUSES:
             raise ValueError(f"Invalid flag_status: {value!r}")
         return value
+
+
+@event.listens_for(EvidenceItem, "before_insert")
+@event.listens_for(EvidenceItem, "before_update")
+@event.listens_for(EvidenceItem, "before_delete")
+def _protect_submitted_attempt_evidence(
+    _mapper: Any,
+    connection: Any,
+    target: EvidenceItem,
+) -> None:
+    assert_attempt_mutable_via_connection(connection, target.attempt_id)

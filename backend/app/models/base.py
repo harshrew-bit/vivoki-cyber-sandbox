@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 import uuid
 
-from sqlalchemy import DateTime, MetaData, Uuid
+from sqlalchemy import Connection, DateTime, MetaData, Uuid, column, select, table
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 NAMING_CONVENTION: dict[str, str] = {
@@ -50,3 +50,16 @@ class TimestampMixin:
         default=utcnow,
         onupdate=utcnow,
     )
+
+
+def assert_attempt_mutable_via_connection(
+    connection: Connection,
+    attempt_id: uuid.UUID,
+) -> None:
+    """Reject ORM mutations/deletions when parent Attempt is already submitted."""
+    attempts_tbl = table("attempts", column("id"), column("status"))
+    status = connection.execute(
+        select(attempts_tbl.c.status).where(attempts_tbl.c.id == attempt_id)
+    ).scalar_one_or_none()
+    if status == "submitted":
+        raise ValueError("Cannot modify or delete child records of a submitted attempt.")

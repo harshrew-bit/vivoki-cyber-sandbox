@@ -1,13 +1,31 @@
 """Stakeholder inbox thread and candidate reply models."""
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 import uuid
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    column,
+    event,
+    select,
+    table,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
-from app.models.base import Base, UUIDPrimaryKeyMixin, utcnow
+from app.models.base import (
+    Base,
+    UUIDPrimaryKeyMixin,
+    assert_attempt_mutable_via_connection,
+    utcnow,
+)
 
 if TYPE_CHECKING:
     from app.models.attempt import Attempt
@@ -97,3 +115,35 @@ class InboxReply(UUIDPrimaryKeyMixin, Base):
         if not value or not value.strip():
             raise ValueError("reply_text must not be empty.")
         return value
+
+
+@event.listens_for(InboxThread, "before_insert")
+@event.listens_for(InboxThread, "before_update")
+@event.listens_for(InboxThread, "before_delete")
+def _protect_submitted_attempt_inbox_thread(
+    _mapper: Any,
+    connection: Any,
+    target: InboxThread,
+) -> None:
+    assert_attempt_mutable_via_connection(connection, target.attempt_id)
+
+
+@event.listens_for(InboxReply, "before_insert")
+@event.listens_for(InboxReply, "before_update")
+@event.listens_for(InboxReply, "before_delete")
+def _protect_submitted_attempt_inbox_reply(
+    _mapper: Any,
+    connection: Any,
+    target: InboxReply,
+) -> None:
+    threads_tbl = table("inbox_threads", column("id"), column("attempt_id"))
+    attempts_tbl = table("attempts", column("id"), column("status"))
+    status = connection.execute(
+        select(attempts_tbl.c.status)
+        .select_from(
+            threads_tbl.join(attempts_tbl, threads_tbl.c.attempt_id == attempts_tbl.c.id)
+        )
+        .where(threads_tbl.c.id == target.thread_id)
+    ).scalar_one_or_none()
+    if status == "submitted":
+        raise ValueError("Cannot modify or delete child records of a submitted attempt.")
