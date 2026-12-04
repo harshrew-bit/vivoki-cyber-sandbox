@@ -157,7 +157,17 @@ export function makeScenarioFixture(): CandidateScenarioResponse {
       {
         id: "FVA-1",
         statement:
-          "Between 08:47:05 UTC and 09:11:44 UTC, external IP 185.220.101.47 executed 1,284 HTTP 200 GetObject requests.",
+          "Between 08:47:05 UTC and 09:11:44 UTC on 2026-11-18, external IP 185.220.101.47 executed 1,284 HTTP 200 GetObject requests against acme-kyc-prod totaling 412.6 MB while the bucket policy permitted public read access.",
+      },
+      {
+        id: "FVA-2",
+        statement:
+          "The 08:55:19 UTC WAF authentication probes from 91.240.118.22 compromised an administrator account and enabled the acme-kyc-prod bucket policy change.",
+      },
+      {
+        id: "FVA-3",
+        statement:
+          "All enterprise clients stored in acme-kyc-prod, including Meridian Commercial Bank AG, had their complete KYC document archives downloaded by an external threat actor.",
       },
     ],
     triage_findings: [

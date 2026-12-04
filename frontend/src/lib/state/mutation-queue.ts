@@ -3,6 +3,7 @@ import { ApiClientError } from "@/lib/api/client";
 export interface QueuedMutationResult<TResult> {
   result: TResult;
   nextRevision: number;
+  markReadOnly?: boolean;
 }
 
 interface PendingJob {
@@ -31,8 +32,9 @@ export class ConflictAbortedQueueError extends Error {
  * Serializes workspace and submission mutations in strict FIFO order.
  *
  * Each queued task reads the latest confirmed server revision immediately before
- * executing, updates confirmed revision only on server confirmation, and aborts
- * downstream queued tasks on revision conflicts so stale changes are never blindly replayed.
+ * executing, updates confirmed revision only on server confirmation, locks read-only
+ * atomically when a terminal submission completes, and aborts downstream queued tasks
+ * on revision conflicts so stale changes are never blindly replayed.
  */
 export class SerializedRevisionQueue {
   private confirmedRevision = 0;
@@ -87,6 +89,10 @@ export class SerializedRevisionQueue {
           }
           const outcome = await executor(expectedRevision);
           this.confirmedRevision = outcome.nextRevision;
+          if (outcome.markReadOnly) {
+            this.isReadOnly = true;
+            this.clearPending(new ReadOnlyAttemptError());
+          }
           resolve(outcome.result);
           return outcome.nextRevision;
         },
@@ -125,9 +131,11 @@ export class SerializedRevisionQueue {
               this.isReadOnly = true;
             }
             this.clearPending(
-              new ConflictAbortedQueueError(
-                `Queued action "${job.label}" stopped due to server state conflict.`,
-              ),
+              error.isAlreadySubmitted
+                ? new ReadOnlyAttemptError()
+                : new ConflictAbortedQueueError(
+                    `Queued action "${job.label}" stopped due to server state conflict.`,
+                  ),
             );
           }
           job.reject(error);

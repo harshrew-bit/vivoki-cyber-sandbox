@@ -24,6 +24,7 @@ import {
 import { EvidenceVault } from "@/components/evidence/EvidenceVault";
 import { TriageWorkspace } from "@/components/triage/TriageWorkspace";
 import { StakeholderInbox } from "@/components/inbox/StakeholderInbox";
+import { AssessmentSummary } from "@/components/summary/AssessmentSummary";
 
 export interface AttemptWorkspaceShellProps {
   attemptId: string;
@@ -46,11 +47,13 @@ function AttemptWorkspaceView({
     dismissMutationError,
   } = useAttemptStore();
 
-  const [activeSection, setActiveSection] =
-    useState<ActiveWorkspaceSection>(initialSection);
-
   const { scenario, attempt, loadStatus, loadError, conflict, mutationError } =
     state;
+
+  const [activeSection, setActiveSection] =
+    useState<ActiveWorkspaceSection | null>(null);
+  const resolvedSection: ActiveWorkspaceSection =
+    activeSection ?? (attempt?.status === "submitted" ? "summary" : initialSection);
 
   if (loadStatus === "loading" || loadStatus === "idle") {
     return (
@@ -204,7 +207,7 @@ function AttemptWorkspaceView({
         <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
           <aside className="space-y-4">
             <WorkspaceNav
-              activeSection={activeSection}
+              activeSection={resolvedSection}
               onSelectSection={setActiveSection}
             />
 
@@ -259,12 +262,14 @@ function AttemptWorkspaceView({
           </aside>
 
           <div>
-            {activeSection === "evidence" ? (
+            {resolvedSection === "evidence" ? (
               <EvidenceVault />
-            ) : activeSection === "triage" ? (
+            ) : resolvedSection === "triage" ? (
               <TriageWorkspace />
-            ) : activeSection === "inbox" ? (
+            ) : resolvedSection === "inbox" ? (
               <StakeholderInbox />
+            ) : resolvedSection === "summary" ? (
+              <AssessmentSummary onNavigateSection={setActiveSection} />
             ) : (
               <section className="space-y-6 rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-6 shadow-[var(--cv-shadow-hairline)] sm:p-8">
                 <div className="flex flex-col gap-3 border-b border-[var(--cv-border)] pb-4 sm:flex-row sm:items-center sm:justify-between">

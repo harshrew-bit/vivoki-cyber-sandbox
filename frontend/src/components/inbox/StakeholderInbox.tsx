@@ -12,13 +12,11 @@ import { ThreadDetail } from "./ThreadDetail";
 import { ThreadList } from "./ThreadList";
 
 export function StakeholderInbox() {
-  const { state, isReadOnly, createInboxReply } = useAttemptStore();
-  const { scenario, attempt } = state;
+  const { state, isReadOnly, createInboxReply, setInboxReplyDraft } =
+    useAttemptStore();
+  const { scenario, attempt, drafts } = state;
 
   const [selectedThreadId, setSelectedThreadId] = useState<ThreadId>("dpo_legal");
-  const [draftsByThreadId, setDraftsByThreadId] = useState<
-    Partial<Record<ThreadId, string>>
-  >({});
   const [sendingByThreadId, setSendingByThreadId] = useState<
     Partial<Record<ThreadId, boolean>>
   >({});
@@ -26,6 +24,8 @@ export function StakeholderInbox() {
   const [sendErrors, setSendErrors] = useState<
     Partial<Record<ThreadId, string>>
   >({});
+
+  const draftsByThreadId = drafts.inboxReplies;
 
   const hydratedMap = useMemo(
     () => buildHydratedThreadMap(attempt?.inbox_threads ?? []),
@@ -48,17 +48,9 @@ export function StakeholderInbox() {
         delete next[threadId];
         return next;
       });
-      setDraftsByThreadId((prev) => {
-        const next = { ...prev };
-        if (nextText === "") {
-          delete next[threadId];
-        } else {
-          next[threadId] = nextText;
-        }
-        return next;
-      });
+      setInboxReplyDraft(threadId, nextText);
     },
-    [],
+    [setInboxReplyDraft],
   );
 
   const handleSendReply = useCallback(
@@ -81,11 +73,6 @@ export function StakeholderInbox() {
 
       try {
         await createInboxReply(threadId, draft);
-        setDraftsByThreadId((prev) => {
-          const next = { ...prev };
-          delete next[threadId];
-          return next;
-        });
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "Unable to send reply.";

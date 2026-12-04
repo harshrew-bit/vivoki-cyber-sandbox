@@ -3,14 +3,12 @@
 import React, { useMemo, useState } from "react";
 import type {
   ContainmentActionId,
-  DataSensitivityTier,
   FindingClassification,
   FindingId,
   FindingSeverity,
-  NotificationDecisionId,
   RegulatoryPolicyId,
 } from "@/lib/api/types";
-import { useAttemptStore } from "@/lib/state/attempt-store";
+import { useAttemptStore, type TriageDraftValue } from "@/lib/state/attempt-store";
 import { ContainmentActionSelector } from "./ContainmentActionSelector";
 import { ContainmentPriorityEditor } from "./ContainmentPriorityEditor";
 import { ContainmentRationaleEditor } from "./ContainmentRationaleEditor";
@@ -30,62 +28,39 @@ import {
 
 type TriageSubView = "findings" | "compliance";
 
-interface FindingDraft {
-  classification: FindingClassification | null;
-  severity: FindingSeverity | null;
-  notes: string;
-}
-
 export function TriageWorkspace() {
-  const { state, isReadOnly, upsertTriageDecision, patchSubmissionDraft } =
-    useAttemptStore();
-  const { scenario, attempt } = state;
+  const {
+    state,
+    isReadOnly,
+    upsertTriageDecision,
+    patchSubmissionDraft,
+    setTriageDraft,
+    patchSubmissionDraftState,
+  } = useAttemptStore();
+  const { scenario, attempt, drafts } = state;
 
   const [subView, setSubView] = useState<TriageSubView>("findings");
   const [selectedFindingId, setSelectedFindingId] = useState<FindingId>("F1");
 
-  // Finding triage drafts lifted per FindingId
-  const [findingDrafts, setFindingDrafts] = useState<
-    Partial<Record<FindingId, FindingDraft>>
-  >({});
   const [savingFindingId, setSavingFindingId] = useState<FindingId | null>(null);
   const [findingErrors, setFindingErrors] = useState<
     Partial<Record<FindingId, string>>
   >({});
 
-  // Independent dirty overrides for incident-level compliance & containment submission fields
-  const [sensitivityDraft, setSensitivityDraft] = useState<
-    DataSensitivityTier | null | undefined
-  >(undefined);
   const [savingSensitivity, setSavingSensitivity] = useState(false);
   const [sensitivityError, setSensitivityError] = useState<string | null>(null);
 
-  const [policyDraft, setPolicyDraft] = useState<
-    RegulatoryPolicyId[] | undefined
-  >(undefined);
   const [savingPolicy, setSavingPolicy] = useState(false);
   const [policyError, setPolicyError] = useState<string | null>(null);
 
-  const [notificationDraft, setNotificationDraft] = useState<
-    NotificationDecisionId | null | undefined
-  >(undefined);
   const [savingNotification, setSavingNotification] = useState(false);
   const [notificationError, setNotificationError] = useState<string | null>(
     null,
   );
 
-  const [containmentActionsDraft, setContainmentActionsDraft] = useState<
-    ContainmentActionId[] | undefined
-  >(undefined);
   const [savingActions, setSavingActions] = useState(false);
   const [actionsError, setActionsError] = useState<string | null>(null);
 
-  const [containmentOrderDraft, setContainmentOrderDraft] = useState<
-    ContainmentActionId[] | undefined
-  >(undefined);
-  const [rationaleDraft, setRationaleDraft] = useState<string | undefined>(
-    undefined,
-  );
   const [savingOrderRationale, setSavingOrderRationale] = useState(false);
   const [orderRationaleError, setOrderRationaleError] = useState<string | null>(
     null,
@@ -96,10 +71,12 @@ export function TriageWorkspace() {
     [attempt?.triage_decisions],
   );
 
+  const findingDrafts = drafts.triageDecisions;
+
   const dirtyFindingIds = useMemo(() => {
     const dirty = new Set<FindingId>();
     for (const [id, draft] of Object.entries(findingDrafts) as Array<
-      [FindingId, FindingDraft]
+      [FindingId, TriageDraftValue]
     >) {
       const server = resolveTriageDecision(id, hydratedMap);
       if (
@@ -138,22 +115,20 @@ export function TriageWorkspace() {
 
   const updateFindingDraft = (
     findingId: FindingId,
-    updater: (current: FindingDraft) => FindingDraft,
+    updater: (current: TriageDraftValue) => TriageDraftValue,
   ) => {
     setFindingErrors((prev) => {
       const next = { ...prev };
       delete next[findingId];
       return next;
     });
-    setFindingDrafts((prev) => {
-      const server = resolveTriageDecision(findingId, hydratedMap);
-      const current = prev[findingId] ?? {
-        classification: server.classification,
-        severity: server.severity,
-        notes: server.notes ?? "",
-      };
-      return { ...prev, [findingId]: updater(current) };
-    });
+    const server = resolveTriageDecision(findingId, hydratedMap);
+    const current = findingDrafts[findingId] ?? {
+      classification: server.classification,
+      severity: server.severity,
+      notes: server.notes ?? "",
+    };
+    setTriageDraft(findingId, updater(current));
   };
 
   const handleSaveFinding = async (findingId: FindingId) => {
@@ -181,11 +156,6 @@ export function TriageWorkspace() {
         severity: current.severity,
         notes: normalizedNotes,
       });
-      setFindingDrafts((prev) => {
-        const next = { ...prev };
-        delete next[findingId];
-        return next;
-      });
     } catch (error) {
       const message =
         error instanceof Error
@@ -197,31 +167,31 @@ export function TriageWorkspace() {
     }
   };
 
-  // Resolved compliance & containment working values
   const submission = attempt.submission;
   const currentSensitivity =
-    sensitivityDraft !== undefined
-      ? sensitivityDraft
+    drafts.dataSensitivity !== undefined
+      ? drafts.dataSensitivity
       : submission.data_sensitivity;
   const isSensitivityDirty = currentSensitivity !== submission.data_sensitivity;
 
-  const currentPolicies = policyDraft ?? submission.regulatory_policy_ids;
+  const currentPolicies =
+    drafts.regulatoryPolicyIds ?? submission.regulatory_policy_ids;
   const isPolicyDirty = !arraysEqual(
     currentPolicies,
     submission.regulatory_policy_ids,
   );
 
   const currentNotification =
-    notificationDraft !== undefined
-      ? notificationDraft
+    drafts.notificationDecision !== undefined
+      ? drafts.notificationDecision
       : submission.notification_decision;
   const isNotificationDirty =
     currentNotification !== submission.notification_decision;
 
   const currentActions =
-    containmentActionsDraft ?? submission.containment_actions;
+    drafts.containmentActions ?? submission.containment_actions;
   const currentOrder = sanitizeContainmentOrder(
-    containmentOrderDraft ?? submission.containment_order,
+    drafts.containmentOrder ?? submission.containment_order,
     currentActions,
   );
   const areActionsDirty = !arraysEqual(
@@ -230,8 +200,8 @@ export function TriageWorkspace() {
   );
 
   const currentRationale =
-    rationaleDraft !== undefined
-      ? rationaleDraft
+    drafts.containmentRationale !== undefined
+      ? drafts.containmentRationale
       : submission.containment_rationale;
   const isOrderOrRationaleDirty =
     !arraysEqual(currentOrder, submission.containment_order) ||
@@ -248,7 +218,6 @@ export function TriageWorkspace() {
         { data_sensitivity: currentSensitivity },
         "Save data sensitivity tier",
       );
-      setSensitivityDraft(undefined);
     } catch (error) {
       setSensitivityError(
         error instanceof Error
@@ -268,7 +237,7 @@ export function TriageWorkspace() {
     const next = currentPolicies.includes(policyId)
       ? currentPolicies.filter((id) => id !== policyId)
       : [...currentPolicies, policyId];
-    setPolicyDraft(next);
+    patchSubmissionDraftState({ regulatory_policy_ids: next });
   };
 
   const handleSavePolicies = async () => {
@@ -282,7 +251,6 @@ export function TriageWorkspace() {
         { regulatory_policy_ids: currentPolicies },
         "Save regulatory and policy mapping",
       );
-      setPolicyDraft(undefined);
     } catch (error) {
       setPolicyError(
         error instanceof Error
@@ -305,7 +273,6 @@ export function TriageWorkspace() {
         { notification_decision: currentNotification },
         "Save notification decision",
       );
-      setNotificationDraft(undefined);
     } catch (error) {
       setNotificationError(
         error instanceof Error
@@ -327,8 +294,10 @@ export function TriageWorkspace() {
       ? currentActions.filter((id) => id !== actionId)
       : [...currentActions, actionId];
     const nextOrder = sanitizeContainmentOrder(currentOrder, nextActions);
-    setContainmentActionsDraft(nextActions);
-    setContainmentOrderDraft(nextOrder);
+    patchSubmissionDraftState({
+      containment_actions: nextActions,
+      containment_order: nextOrder,
+    });
   };
 
   const handleSaveActions = async () => {
@@ -349,8 +318,6 @@ export function TriageWorkspace() {
         },
         "Save containment actions",
       );
-      setContainmentActionsDraft(undefined);
-      setContainmentOrderDraft(undefined);
     } catch (error) {
       setActionsError(
         error instanceof Error
@@ -370,9 +337,9 @@ export function TriageWorkspace() {
       return;
     }
     setOrderRationaleError(null);
-    setContainmentOrderDraft(
-      moveActionInOrder(currentOrder, index, direction),
-    );
+    patchSubmissionDraftState({
+      containment_order: moveActionInOrder(currentOrder, index, direction),
+    });
   };
 
   const handleSaveOrderAndRationale = async () => {
@@ -394,9 +361,6 @@ export function TriageWorkspace() {
         },
         "Save containment order and rationale",
       );
-      setContainmentActionsDraft(undefined);
-      setContainmentOrderDraft(undefined);
-      setRationaleDraft(undefined);
     } catch (error) {
       setOrderRationaleError(
         error instanceof Error
@@ -478,19 +442,19 @@ export function TriageWorkspace() {
             isReadOnly={isReadOnly}
             lastSavedAt={activeServerDecision.updatedAt}
             saveError={findingErrors[activeFinding.id] ?? null}
-            onChangeClassification={(next) =>
+            onChangeClassification={(next: FindingClassification | null) =>
               updateFindingDraft(activeFinding.id, (cur) => ({
                 ...cur,
                 classification: next,
               }))
             }
-            onChangeSeverity={(next) =>
+            onChangeSeverity={(next: FindingSeverity | null) =>
               updateFindingDraft(activeFinding.id, (cur) => ({
                 ...cur,
                 severity: next,
               }))
             }
-            onChangeNotes={(next) =>
+            onChangeNotes={(next: string) =>
               updateFindingDraft(activeFinding.id, (cur) => ({
                 ...cur,
                 notes: next,
@@ -511,7 +475,7 @@ export function TriageWorkspace() {
             saveError={sensitivityError}
             onChange={(next) => {
               setSensitivityError(null);
-              setSensitivityDraft(next);
+              patchSubmissionDraftState({ data_sensitivity: next });
             }}
             onSave={() => void handleSaveSensitivity()}
           />
@@ -538,7 +502,7 @@ export function TriageWorkspace() {
             saveError={notificationError}
             onChange={(next) => {
               setNotificationError(null);
-              setNotificationDraft(next);
+              patchSubmissionDraftState({ notification_decision: next });
             }}
             onSave={() => void handleSaveNotification()}
           />
@@ -576,7 +540,7 @@ export function TriageWorkspace() {
               saveError={orderRationaleError}
               onChangeRationale={(next) => {
                 setOrderRationaleError(null);
-                setRationaleDraft(next);
+                patchSubmissionDraftState({ containment_rationale: next });
               }}
               onSaveOrderAndRationale={() =>
                 void handleSaveOrderAndRationale()

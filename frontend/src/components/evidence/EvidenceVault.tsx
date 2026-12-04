@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { FileSearch } from "lucide-react";
 import type { EvidenceFlagStatus, EvidenceId } from "@/lib/api/types";
 import { useAttemptStore } from "@/lib/state/attempt-store";
@@ -34,9 +34,11 @@ export function EvidenceVault() {
     flagEvidence,
     updateEvidenceNotes,
     patchSubmissionDraft,
+    setEvidenceNoteDraft,
+    patchSubmissionDraftState,
   } = useAttemptStore();
 
-  const { scenario, attempt } = state;
+  const { scenario, attempt, drafts } = state;
 
   const [subView, setSubView] = useState<VaultSubView>("catalogue");
   const [activeFilter, setActiveFilter] = useState<EvidenceFilterMode>("all");
@@ -57,55 +59,24 @@ export function EvidenceVault() {
     {},
   );
 
-  // Analyst notes state lifted above selection switching so unsaved edits never vanish silently
-  const [unsavedNoteDrafts, setUnsavedNoteDrafts] = useState<
-    Partial<Record<EvidenceId, string>>
-  >({});
   const [savingNotesId, setSavingNotesId] = useState<EvidenceId | null>(null);
   const [noteErrors, setNoteErrors] = useState<Partial<Record<EvidenceId, string>>>(
     {},
   );
 
-  // Correlation & narrative working draft synced safely from persisted submission
-  const [draftCorrelatedIds, setDraftCorrelatedIds] = useState<EvidenceId[]>(
-    () => attempt?.submission.correlated_evidence_ids ?? [],
-  );
-  const [draftTimelineNote, setDraftTimelineNote] = useState<string>(
-    () => attempt?.submission.timeline_note ?? "",
-  );
-  const [investigationDirty, setInvestigationDirty] = useState(false);
   const [savingInvestigation, setSavingInvestigation] = useState(false);
   const [investigationError, setInvestigationError] = useState<string | null>(null);
-  const lastAttemptIdRef = useRef<string | null>(attempt?.attempt_id ?? null);
-  const lastSubmissionSyncKeyRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    if (!attempt) {
-      return;
-    }
-    const attemptChanged = lastAttemptIdRef.current !== attempt.attempt_id;
-    const syncKey = JSON.stringify({
-      ids: attempt.submission.correlated_evidence_ids,
-      note: attempt.submission.timeline_note,
-      updatedAt: attempt.submission_updated_at,
-    });
-
-    if (attemptChanged) {
-      lastAttemptIdRef.current = attempt.attempt_id;
-      lastSubmissionSyncKeyRef.current = syncKey;
-      setDraftCorrelatedIds(attempt.submission.correlated_evidence_ids);
-      setDraftTimelineNote(attempt.submission.timeline_note);
-      setInvestigationDirty(false);
-      setInvestigationError(null);
-      return;
-    }
-
-    if (!investigationDirty && lastSubmissionSyncKeyRef.current !== syncKey) {
-      lastSubmissionSyncKeyRef.current = syncKey;
-      setDraftCorrelatedIds(attempt.submission.correlated_evidence_ids);
-      setDraftTimelineNote(attempt.submission.timeline_note);
-    }
-  }, [attempt, investigationDirty]);
+  const unsavedNoteDrafts = drafts.evidenceNotes;
+  const draftCorrelatedIds = useMemo(
+    () =>
+      drafts.correlatedEvidenceIds ??
+      attempt?.submission.correlated_evidence_ids ??
+      [],
+    [drafts.correlatedEvidenceIds, attempt?.submission.correlated_evidence_ids],
+  );
+  const draftTimelineNote =
+    drafts.timelineNote ?? attempt?.submission.timeline_note ?? "";
 
   const hydratedMap = useMemo(
     () => buildHydratedEvidenceMap(attempt?.evidence_items ?? []),
@@ -203,17 +174,12 @@ export function EvidenceVault() {
         return next;
       });
       const baseline = persistedNotes ?? "";
-      setUnsavedNoteDrafts((prev) => {
-        const next = { ...prev };
-        if (nextText === baseline) {
-          delete next[evidenceId];
-        } else {
-          next[evidenceId] = nextText;
-        }
-        return next;
-      });
+      setEvidenceNoteDraft(
+        evidenceId,
+        nextText === baseline ? undefined : nextText,
+      );
     },
-    [],
+    [setEvidenceNoteDraft],
   );
 
   const handleSaveNotes = useCallback(
@@ -229,11 +195,6 @@ export function EvidenceVault() {
       });
       try {
         await updateEvidenceNotes(evidenceId, nextNotes);
-        setUnsavedNoteDrafts((prev) => {
-          const next = { ...prev };
-          delete next[evidenceId];
-          return next;
-        });
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "Unable to save notes.";
@@ -251,15 +212,12 @@ export function EvidenceVault() {
         return;
       }
       setInvestigationError(null);
-      setInvestigationDirty(true);
-      setDraftCorrelatedIds((prev) => {
-        if (prev.includes(evidenceId)) {
-          return prev.filter((id) => id !== evidenceId);
-        }
-        return [...prev, evidenceId];
-      });
+      const next = draftCorrelatedIds.includes(evidenceId)
+        ? draftCorrelatedIds.filter((id) => id !== evidenceId)
+        : [...draftCorrelatedIds, evidenceId];
+      patchSubmissionDraftState({ correlated_evidence_ids: next });
     },
-    [isReadOnly],
+    [draftCorrelatedIds, isReadOnly, patchSubmissionDraftState],
   );
 
   const handleChangeTimelineNote = useCallback(
@@ -268,10 +226,9 @@ export function EvidenceVault() {
         return;
       }
       setInvestigationError(null);
-      setInvestigationDirty(true);
-      setDraftTimelineNote(nextNote);
+      patchSubmissionDraftState({ timeline_note: nextNote });
     },
-    [isReadOnly],
+    [isReadOnly, patchSubmissionDraftState],
   );
 
   const handleSaveInvestigationDraft = useCallback(async () => {
@@ -281,21 +238,13 @@ export function EvidenceVault() {
     setSavingInvestigation(true);
     setInvestigationError(null);
     try {
-      const updated = await patchSubmissionDraft(
+      await patchSubmissionDraft(
         {
           correlated_evidence_ids: draftCorrelatedIds,
           timeline_note: draftTimelineNote,
         },
         "Save correlation and timeline note",
       );
-      lastSubmissionSyncKeyRef.current = JSON.stringify({
-        ids: updated.correlated_evidence_ids,
-        note: updated.timeline_note,
-        updatedAt: updated.updated_at,
-      });
-      setDraftCorrelatedIds(updated.correlated_evidence_ids);
-      setDraftTimelineNote(updated.timeline_note);
-      setInvestigationDirty(false);
     } catch (error) {
       const message =
         error instanceof Error
@@ -323,9 +272,8 @@ export function EvidenceVault() {
     : false;
 
   const isComputedInvestigationDirty =
-    investigationDirty &&
-    (!arraysEqual(draftCorrelatedIds, attempt.submission.correlated_evidence_ids) ||
-      draftTimelineNote !== attempt.submission.timeline_note);
+    !arraysEqual(draftCorrelatedIds, attempt.submission.correlated_evidence_ids) ||
+    draftTimelineNote !== attempt.submission.timeline_note;
 
   return (
     <div className="space-y-5">

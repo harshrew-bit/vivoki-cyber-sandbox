@@ -7,10 +7,15 @@ import {
   LayoutList,
 } from "lucide-react";
 
-export type ActiveWorkspaceSection = "overview" | "evidence" | "triage" | "inbox";
+export type ActiveWorkspaceSection =
+  | "overview"
+  | "evidence"
+  | "triage"
+  | "inbox"
+  | "summary";
 
 export interface WorkspaceSectionDescriptor {
-  id: ActiveWorkspaceSection | "summary";
+  id: ActiveWorkspaceSection;
   label: string;
   description: string;
   phaseNote: string;
@@ -53,9 +58,9 @@ const WORKSPACE_SECTIONS: WorkspaceSectionDescriptor[] = [
     id: "summary",
     label: "Assessment Summary",
     description:
-      "Finalize containment ordering, regulatory posture, and final submission.",
-    phaseNote: "Upcoming",
-    implemented: false,
+      "Classify Fact vs. Assumption statements, review completeness, submit permanently, and view results.",
+    phaseNote: "Available",
+    implemented: true,
   },
 ];
 
@@ -103,13 +108,12 @@ export function WorkspaceNav({
           const badgeText = isCurrent ? "Active" : section.phaseNote;
 
           if (section.implemented && onSelectSection) {
-            const target = section.id as ActiveWorkspaceSection;
             return (
               <li key={section.id}>
                 <button
                   type="button"
                   aria-current={isCurrent ? "page" : undefined}
-                  onClick={() => onSelectSection(target)}
+                  onClick={() => onSelectSection(section.id)}
                   className={`w-full rounded-[var(--cv-radius-sm)] border px-3 py-2.5 text-left ${
                     isCurrent
                       ? "border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)]"
@@ -143,24 +147,14 @@ export function WorkspaceNav({
             <li
               key={section.id}
               aria-current={isCurrent ? "page" : undefined}
-              className={`rounded-[var(--cv-radius-sm)] border px-3 py-2.5 ${
-                isCurrent
-                  ? "border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)]"
-                  : "border-transparent bg-[var(--cv-surface-muted)]/60 opacity-80"
-              }`}
+              className="rounded-[var(--cv-radius-sm)] border border-transparent bg-[var(--cv-surface-muted)]/60 px-3 py-2.5 opacity-80"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-sm font-medium text-[var(--cv-ink-primary)]">
                   {renderIcon(section.id)}
                   <span>{section.label}</span>
                 </span>
-                <span
-                  className={`rounded-[var(--cv-radius-sm)] border px-1.5 py-0.5 font-mono text-[11px] ${
-                    isCurrent
-                      ? "border-[var(--cv-border-strong)] bg-[var(--cv-surface-subtle)] text-[var(--cv-ink-primary)]"
-                      : "border-[var(--cv-border)] bg-[var(--cv-surface-paper)] text-[var(--cv-ink-muted)]"
-                  }`}
-                >
+                <span className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--cv-ink-muted)]">
                   {badgeText}
                 </span>
               </div>

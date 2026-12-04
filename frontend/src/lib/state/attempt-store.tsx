@@ -14,14 +14,20 @@ import type {
   AssessmentSubmissionPayload,
   AttemptHydrationResponse,
   CandidateScenarioResponse,
+  ContainmentActionId,
+  DataSensitivityTier,
   EvidenceId,
   EvidenceMutationResponse,
+  FactOrAssumption,
+  FactStatementId,
   FindingClassification,
   FindingId,
   FindingSeverity,
   InboxReplyMutationResponse,
   InboxThreadMutationResponse,
   InboxThreadStatus,
+  NotificationDecisionId,
+  RegulatoryPolicyId,
   SubmissionDraftMutationResponse,
   SubmitAttemptResponse,
   ThreadId,
@@ -44,10 +50,40 @@ export interface ConflictNotice {
   serverRevision: number | null;
 }
 
+export interface TriageDraftValue {
+  classification: FindingClassification | null;
+  severity: FindingSeverity | null;
+  notes: string;
+}
+
+export interface WorkspaceDraftState {
+  evidenceNotes: Partial<Record<EvidenceId, string>>;
+  correlatedEvidenceIds?: EvidenceId[];
+  timelineNote?: string;
+  fva?: Partial<Record<FactStatementId, FactOrAssumption | null>>;
+  triageDecisions: Partial<Record<FindingId, TriageDraftValue>>;
+  dataSensitivity?: DataSensitivityTier | null;
+  regulatoryPolicyIds?: RegulatoryPolicyId[];
+  notificationDecision?: NotificationDecisionId | null;
+  containmentActions?: ContainmentActionId[];
+  containmentOrder?: ContainmentActionId[];
+  containmentRationale?: string;
+  inboxReplies: Partial<Record<ThreadId, string>>;
+}
+
+export type SubmissionDraftKey = keyof AssessmentSubmissionPayload;
+
+export const EMPTY_WORKSPACE_DRAFTS: WorkspaceDraftState = {
+  evidenceNotes: {},
+  triageDecisions: {},
+  inboxReplies: {},
+};
+
 export interface AttemptStoreState {
   attemptId: string;
   scenario: CandidateScenarioResponse | null;
   attempt: AttemptHydrationResponse | null;
+  drafts: WorkspaceDraftState;
   loadStatus: "idle" | "loading" | "ready" | "not_found" | "error";
   loadError: string | null;
   inFlightCount: number;
@@ -71,12 +107,24 @@ type AttemptStoreAction =
   | { type: "CLEAR_MUTATION_ERROR" }
   | { type: "SET_CONFLICT"; conflict: ConflictNotice }
   | { type: "CLEAR_CONFLICT" }
+  | { type: "SET_EVIDENCE_NOTE_DRAFT"; evidenceId: EvidenceId; notes?: string }
+  | { type: "CLEAR_EVIDENCE_NOTE_DRAFT"; evidenceId: EvidenceId }
+  | { type: "SET_TRIAGE_DRAFT"; findingId: FindingId; draft: TriageDraftValue }
+  | { type: "CLEAR_TRIAGE_DRAFT"; findingId: FindingId }
+  | { type: "SET_INBOX_REPLY_DRAFT"; threadId: ThreadId; replyText: string }
+  | { type: "CLEAR_INBOX_REPLY_DRAFT"; threadId: ThreadId }
+  | { type: "PATCH_SUBMISSION_DRAFTS"; patch: Partial<AssessmentSubmissionPayload> }
+  | { type: "CLEAR_SUBMISSION_DRAFT_KEYS"; keys: SubmissionDraftKey[] }
   | { type: "APPLY_EVIDENCE_MUTATION"; payload: EvidenceMutationResponse }
   | { type: "APPLY_TRIAGE_MUTATION"; payload: TriageMutationResponse }
   | { type: "APPLY_INBOX_REPLY_MUTATION"; payload: InboxReplyMutationResponse }
   | { type: "APPLY_INBOX_STATUS_MUTATION"; payload: InboxThreadMutationResponse }
   | { type: "APPLY_SUBMISSION_DRAFT_MUTATION"; payload: SubmissionDraftMutationResponse }
-  | { type: "APPLY_SUBMIT_ATTEMPT"; payload: SubmitAttemptResponse };
+  | {
+      type: "APPLY_SUBMIT_ATTEMPT";
+      payload: SubmitAttemptResponse;
+      submissionOverride?: AssessmentSubmissionPayload | null;
+    };
 
 function upsertByKey<T>(
   items: T[],
@@ -92,29 +140,80 @@ function upsertByKey<T>(
   return updated;
 }
 
+function clearSubmissionDraftKeys(
+  drafts: WorkspaceDraftState,
+  keys: SubmissionDraftKey[],
+): WorkspaceDraftState {
+  const next = { ...drafts };
+  for (const key of keys) {
+    switch (key) {
+      case "correlated_evidence_ids":
+        delete next.correlatedEvidenceIds;
+        break;
+      case "timeline_note":
+        delete next.timelineNote;
+        break;
+      case "fact_vs_assumption":
+        delete next.fva;
+        break;
+      case "data_sensitivity":
+        delete next.dataSensitivity;
+        break;
+      case "regulatory_policy_ids":
+        delete next.regulatoryPolicyIds;
+        break;
+      case "notification_decision":
+        delete next.notificationDecision;
+        break;
+      case "containment_actions":
+        delete next.containmentActions;
+        break;
+      case "containment_order":
+        delete next.containmentOrder;
+        break;
+      case "containment_rationale":
+        delete next.containmentRationale;
+        break;
+    }
+  }
+  return next;
+}
+
 export function attemptStoreReducer(
   state: AttemptStoreState,
   action: AttemptStoreAction,
 ): AttemptStoreState {
   switch (action.type) {
-    case "HYDRATE_START":
+    case "HYDRATE_START": {
+      const switchedAttempt = state.attemptId !== action.attemptId;
       return {
         ...state,
         attemptId: action.attemptId,
+        drafts: switchedAttempt
+          ? { evidenceNotes: {}, triageDecisions: {}, inboxReplies: {} }
+          : state.drafts,
         loadStatus: "loading",
         loadError: null,
         mutationError: null,
       };
-    case "HYDRATE_SUCCESS":
+    }
+    case "HYDRATE_SUCCESS": {
+      const switchedAttempt =
+        state.attempt !== null &&
+        state.attempt.attempt_id !== action.attempt.attempt_id;
       return {
         ...state,
         attemptId: action.attempt.attempt_id,
         scenario: action.scenario,
         attempt: action.attempt,
+        drafts: switchedAttempt
+          ? { evidenceNotes: {}, triageDecisions: {}, inboxReplies: {} }
+          : state.drafts,
         loadStatus: "ready",
         loadError: null,
         conflict: action.clearConflict === false ? state.conflict : null,
       };
+    }
     case "HYDRATE_NOT_FOUND":
       return {
         ...state,
@@ -158,6 +257,104 @@ export function attemptStoreReducer(
       return {
         ...state,
         conflict: null,
+      };
+    case "SET_EVIDENCE_NOTE_DRAFT": {
+      const nextNotes = { ...state.drafts.evidenceNotes };
+      if (action.notes === undefined) {
+        delete nextNotes[action.evidenceId];
+      } else {
+        nextNotes[action.evidenceId] = action.notes;
+      }
+      return {
+        ...state,
+        drafts: { ...state.drafts, evidenceNotes: nextNotes },
+      };
+    }
+    case "CLEAR_EVIDENCE_NOTE_DRAFT": {
+      const nextNotes = { ...state.drafts.evidenceNotes };
+      delete nextNotes[action.evidenceId];
+      return {
+        ...state,
+        drafts: { ...state.drafts, evidenceNotes: nextNotes },
+      };
+    }
+    case "SET_TRIAGE_DRAFT":
+      return {
+        ...state,
+        drafts: {
+          ...state.drafts,
+          triageDecisions: {
+            ...state.drafts.triageDecisions,
+            [action.findingId]: action.draft,
+          },
+        },
+      };
+    case "CLEAR_TRIAGE_DRAFT": {
+      const nextTriage = { ...state.drafts.triageDecisions };
+      delete nextTriage[action.findingId];
+      return {
+        ...state,
+        drafts: { ...state.drafts, triageDecisions: nextTriage },
+      };
+    }
+    case "SET_INBOX_REPLY_DRAFT": {
+      const nextReplies = { ...state.drafts.inboxReplies };
+      if (action.replyText === "") {
+        delete nextReplies[action.threadId];
+      } else {
+        nextReplies[action.threadId] = action.replyText;
+      }
+      return {
+        ...state,
+        drafts: { ...state.drafts, inboxReplies: nextReplies },
+      };
+    }
+    case "CLEAR_INBOX_REPLY_DRAFT": {
+      const nextReplies = { ...state.drafts.inboxReplies };
+      delete nextReplies[action.threadId];
+      return {
+        ...state,
+        drafts: { ...state.drafts, inboxReplies: nextReplies },
+      };
+    }
+    case "PATCH_SUBMISSION_DRAFTS": {
+      const nextDrafts = { ...state.drafts };
+      if ("correlated_evidence_ids" in action.patch) {
+        nextDrafts.correlatedEvidenceIds = action.patch.correlated_evidence_ids;
+      }
+      if ("timeline_note" in action.patch) {
+        nextDrafts.timelineNote = action.patch.timeline_note;
+      }
+      if ("fact_vs_assumption" in action.patch) {
+        nextDrafts.fva = action.patch.fact_vs_assumption;
+      }
+      if ("data_sensitivity" in action.patch) {
+        nextDrafts.dataSensitivity = action.patch.data_sensitivity;
+      }
+      if ("regulatory_policy_ids" in action.patch) {
+        nextDrafts.regulatoryPolicyIds = action.patch.regulatory_policy_ids;
+      }
+      if ("notification_decision" in action.patch) {
+        nextDrafts.notificationDecision = action.patch.notification_decision;
+      }
+      if ("containment_actions" in action.patch) {
+        nextDrafts.containmentActions = action.patch.containment_actions;
+      }
+      if ("containment_order" in action.patch) {
+        nextDrafts.containmentOrder = action.patch.containment_order;
+      }
+      if ("containment_rationale" in action.patch) {
+        nextDrafts.containmentRationale = action.patch.containment_rationale;
+      }
+      return {
+        ...state,
+        drafts: nextDrafts,
+      };
+    }
+    case "CLEAR_SUBMISSION_DRAFT_KEYS":
+      return {
+        ...state,
+        drafts: clearSubmissionDraftKeys(state.drafts, action.keys),
       };
     case "APPLY_EVIDENCE_MUTATION": {
       if (!state.attempt) {
@@ -293,6 +490,7 @@ export function attemptStoreReducer(
           status: p.status,
           revision: p.revision,
           submitted_at: p.submitted_at,
+          submission: action.submissionOverride ?? state.attempt.submission,
           result: p,
         },
       };
@@ -309,6 +507,14 @@ export interface AttemptStoreContextValue {
   rehydrate: () => Promise<void>;
   dismissConflict: () => void;
   dismissMutationError: () => void;
+  setEvidenceNoteDraft: (evidenceId: EvidenceId, notes?: string) => void;
+  clearEvidenceNoteDraft: (evidenceId: EvidenceId) => void;
+  setTriageDraft: (findingId: FindingId, draft: TriageDraftValue) => void;
+  clearTriageDraft: (findingId: FindingId) => void;
+  setInboxReplyDraft: (threadId: ThreadId, replyText: string) => void;
+  clearInboxReplyDraft: (threadId: ThreadId) => void;
+  patchSubmissionDraftState: (patch: Partial<AssessmentSubmissionPayload>) => void;
+  clearSubmissionDraftFields: (keys: SubmissionDraftKey[]) => void;
   openEvidence: (
     evidenceId: EvidenceId,
     openedAt?: string | null,
@@ -369,6 +575,7 @@ export function AttemptStoreProvider({
     attemptId,
     scenario: initialScenario,
     attempt: null,
+    drafts: { ...EMPTY_WORKSPACE_DRAFTS },
     loadStatus: "idle",
     loadError: null,
     inFlightCount: 0,
@@ -453,6 +660,7 @@ export function AttemptStoreProvider({
       execute: (expectedRevision: number) => Promise<{
         result: TResult;
         nextRevision: number;
+        markReadOnly?: boolean;
       }>,
       applyAction: (result: TResult) => AttemptStoreAction,
     ): Promise<TResult> => {
@@ -460,12 +668,6 @@ export function AttemptStoreProvider({
       try {
         const result = await queueRef.current.enqueue(actionLabel, execute);
         dispatch(applyAction(result));
-        if (applyAction(result).type === "APPLY_SUBMIT_ATTEMPT") {
-          queueRef.current.syncState(
-            (result as unknown as SubmitAttemptResponse).revision,
-            true,
-          );
-        }
         return result;
       } catch (error) {
         if (error instanceof ReadOnlyAttemptError) {
@@ -508,6 +710,50 @@ export function AttemptStoreProvider({
     [attemptId, hydrateAttempt],
   );
 
+  const setEvidenceNoteDraft = useCallback(
+    (evidenceId: EvidenceId, notes?: string) => {
+      dispatch({ type: "SET_EVIDENCE_NOTE_DRAFT", evidenceId, notes });
+    },
+    [],
+  );
+
+  const clearEvidenceNoteDraft = useCallback((evidenceId: EvidenceId) => {
+    dispatch({ type: "CLEAR_EVIDENCE_NOTE_DRAFT", evidenceId });
+  }, []);
+
+  const setTriageDraft = useCallback(
+    (findingId: FindingId, draft: TriageDraftValue) => {
+      dispatch({ type: "SET_TRIAGE_DRAFT", findingId, draft });
+    },
+    [],
+  );
+
+  const clearTriageDraft = useCallback((findingId: FindingId) => {
+    dispatch({ type: "CLEAR_TRIAGE_DRAFT", findingId });
+  }, []);
+
+  const setInboxReplyDraft = useCallback(
+    (threadId: ThreadId, replyText: string) => {
+      dispatch({ type: "SET_INBOX_REPLY_DRAFT", threadId, replyText });
+    },
+    [],
+  );
+
+  const clearInboxReplyDraft = useCallback((threadId: ThreadId) => {
+    dispatch({ type: "CLEAR_INBOX_REPLY_DRAFT", threadId });
+  }, []);
+
+  const patchSubmissionDraftState = useCallback(
+    (patch: Partial<AssessmentSubmissionPayload>) => {
+      dispatch({ type: "PATCH_SUBMISSION_DRAFTS", patch });
+    },
+    [],
+  );
+
+  const clearSubmissionDraftFields = useCallback((keys: SubmissionDraftKey[]) => {
+    dispatch({ type: "CLEAR_SUBMISSION_DRAFT_KEYS", keys });
+  }, []);
+
   const openEvidence = useCallback(
     (evidenceId: EvidenceId, openedAt?: string | null) =>
       runMutation(
@@ -544,60 +790,69 @@ export function AttemptStoreProvider({
   );
 
   const updateEvidenceNotes = useCallback(
-    (evidenceId: EvidenceId, notes: string | null) =>
-      runMutation(
+    async (evidenceId: EvidenceId, notes: string | null) => {
+      const result = await runMutation(
         `Save notes for ${evidenceId}`,
         async (expectedRevision) => {
-          const result = await client.updateEvidenceNotes(attemptId, evidenceId, {
+          const response = await client.updateEvidenceNotes(attemptId, evidenceId, {
             expected_revision: expectedRevision,
             notes,
           });
-          return { result, nextRevision: result.revision };
+          return { result: response, nextRevision: response.revision };
         },
         (payload) => ({ type: "APPLY_EVIDENCE_MUTATION", payload }),
-      ),
+      );
+      dispatch({ type: "CLEAR_EVIDENCE_NOTE_DRAFT", evidenceId });
+      return result;
+    },
     [attemptId, client, runMutation],
   );
 
   const upsertTriageDecision = useCallback(
-    (
+    async (
       findingId: FindingId,
       input: {
         classification: FindingClassification | null;
         severity: FindingSeverity | null;
         notes?: string | null;
       },
-    ) =>
-      runMutation(
+    ) => {
+      const result = await runMutation(
         `Save triage for ${findingId}`,
         async (expectedRevision) => {
-          const result = await client.upsertTriageDecision(attemptId, findingId, {
+          const response = await client.upsertTriageDecision(attemptId, findingId, {
             expected_revision: expectedRevision,
             classification: input.classification,
             severity: input.severity,
             notes: input.notes,
           });
-          return { result, nextRevision: result.revision };
+          return { result: response, nextRevision: response.revision };
         },
         (payload) => ({ type: "APPLY_TRIAGE_MUTATION", payload }),
-      ),
+      );
+      dispatch({ type: "CLEAR_TRIAGE_DRAFT", findingId });
+      return result;
+    },
     [attemptId, client, runMutation],
   );
 
   const createInboxReply = useCallback(
-    (threadId: ThreadId, replyText: string, submittedAt?: string | null) =>
-      runMutation(
+    async (threadId: ThreadId, replyText: string, submittedAt?: string | null) => {
+      const result = await runMutation(
         `Reply to thread ${threadId}`,
         async (expectedRevision) => {
-          const result = await client.createInboxReply(attemptId, threadId, {
+          const response = await client.createInboxReply(attemptId, threadId, {
             expected_revision: expectedRevision,
             reply_text: replyText,
             submitted_at: submittedAt,
           });
-          return { result, nextRevision: result.revision };
+          return { result: response, nextRevision: response.revision };
         },
         (payload) => ({ type: "APPLY_INBOX_REPLY_MUTATION", payload }),
-      ),
+      );
+      dispatch({ type: "CLEAR_INBOX_REPLY_DRAFT", threadId });
+      return result;
+    },
     [attemptId, client, runMutation],
   );
 
@@ -632,28 +887,44 @@ export function AttemptStoreProvider({
   });
 
   const saveSubmissionDraft = useCallback(
-    (submission: AssessmentSubmissionPayload) =>
-      runMutation(
+    async (submission: AssessmentSubmissionPayload) => {
+      const result = await runMutation(
         "Save submission draft",
         async (expectedRevision) => {
-          const result = await client.saveSubmissionDraft(attemptId, {
+          const response = await client.saveSubmissionDraft(attemptId, {
             expected_revision: expectedRevision,
             submission,
           });
-          submissionRef.current = extractSubmissionPayload(result);
-          return { result, nextRevision: result.revision };
+          submissionRef.current = extractSubmissionPayload(response);
+          return { result: response, nextRevision: response.revision };
         },
         (payload) => ({ type: "APPLY_SUBMISSION_DRAFT_MUTATION", payload }),
-      ),
+      );
+      dispatch({
+        type: "CLEAR_SUBMISSION_DRAFT_KEYS",
+        keys: [
+          "correlated_evidence_ids",
+          "timeline_note",
+          "fact_vs_assumption",
+          "data_sensitivity",
+          "regulatory_policy_ids",
+          "notification_decision",
+          "containment_actions",
+          "containment_order",
+          "containment_rationale",
+        ],
+      });
+      return result;
+    },
     [attemptId, client, runMutation],
   );
 
   const patchSubmissionDraft = useCallback(
-    (
+    async (
       patch: Partial<AssessmentSubmissionPayload>,
       actionLabel = "Update submission draft",
-    ) =>
-      runMutation(
+    ) => {
+      const result = await runMutation(
         actionLabel,
         async (expectedRevision) => {
           const base = submissionRef.current ?? state.attempt?.submission;
@@ -664,15 +935,21 @@ export function AttemptStoreProvider({
             ...base,
             ...patch,
           };
-          const result = await client.saveSubmissionDraft(attemptId, {
+          const response = await client.saveSubmissionDraft(attemptId, {
             expected_revision: expectedRevision,
             submission: nextSubmission,
           });
-          submissionRef.current = extractSubmissionPayload(result);
-          return { result, nextRevision: result.revision };
+          submissionRef.current = extractSubmissionPayload(response);
+          return { result: response, nextRevision: response.revision };
         },
         (payload) => ({ type: "APPLY_SUBMISSION_DRAFT_MUTATION", payload }),
-      ),
+      );
+      dispatch({
+        type: "CLEAR_SUBMISSION_DRAFT_KEYS",
+        keys: Object.keys(patch) as SubmissionDraftKey[],
+      });
+      return result;
+    },
     [attemptId, client, runMutation, state.attempt?.submission],
   );
 
@@ -685,9 +962,16 @@ export function AttemptStoreProvider({
             expected_revision: expectedRevision,
             submission,
           });
-          return { result, nextRevision: result.revision };
+          if (submission) {
+            submissionRef.current = submission;
+          }
+          return { result, nextRevision: result.revision, markReadOnly: true };
         },
-        (payload) => ({ type: "APPLY_SUBMIT_ATTEMPT", payload }),
+        (payload) => ({
+          type: "APPLY_SUBMIT_ATTEMPT",
+          payload,
+          submissionOverride: submission,
+        }),
       ),
     [attemptId, client, runMutation],
   );
@@ -712,6 +996,14 @@ export function AttemptStoreProvider({
       rehydrate,
       dismissConflict,
       dismissMutationError,
+      setEvidenceNoteDraft,
+      clearEvidenceNoteDraft,
+      setTriageDraft,
+      clearTriageDraft,
+      setInboxReplyDraft,
+      clearInboxReplyDraft,
+      patchSubmissionDraftState,
+      clearSubmissionDraftFields,
       openEvidence,
       flagEvidence,
       updateEvidenceNotes,
@@ -727,6 +1019,14 @@ export function AttemptStoreProvider({
       rehydrate,
       dismissConflict,
       dismissMutationError,
+      setEvidenceNoteDraft,
+      clearEvidenceNoteDraft,
+      setTriageDraft,
+      clearTriageDraft,
+      setInboxReplyDraft,
+      clearInboxReplyDraft,
+      patchSubmissionDraftState,
+      clearSubmissionDraftFields,
       openEvidence,
       flagEvidence,
       updateEvidenceNotes,
