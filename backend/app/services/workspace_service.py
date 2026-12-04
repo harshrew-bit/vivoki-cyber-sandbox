@@ -25,6 +25,7 @@ from app.repositories import (
     SnapshotConsistencyError,
     WorkspaceMutationResult,
 )
+from app.schemas.attempt import AttemptHydrationResponse
 from app.schemas.common import (
     EvidenceFlagStatus,
     FindingClassification,
@@ -32,6 +33,7 @@ from app.schemas.common import (
     InboxThreadStatus,
 )
 from app.schemas.submission import AssessmentSubmissionPayload
+from app.services.candidate_content_loader import get_seed_inbox_thread_specs
 from app.services.scoring.contracts import EvidenceId, FindingId, ThreadId
 
 T = TypeVar("T")
@@ -97,13 +99,12 @@ class WorkspaceService:
         if isinstance(expected_revision, bool) or not isinstance(expected_revision, int) or expected_revision < 1:
             raise WorkspaceValidationError("expected_revision must be an integer >= 1.")
 
-    def _run_mutation(
+    def _translate_call(
         self,
-        attempt_id: uuid.UUID,
-        expected_revision: int,
-        action: Callable[[], WorkspaceMutationResult[T]],
-    ) -> WorkspaceMutationResult[T]:
-        self._validate_inputs(attempt_id, expected_revision)
+        action: Callable[[], T],
+        *,
+        attempt_id: uuid.UUID | None = None,
+    ) -> T:
         try:
             return action()
         except AttemptNotFoundError as exc:
@@ -125,7 +126,36 @@ class WorkspaceService:
         except (ValidationError, ValueError) as exc:
             raise WorkspaceValidationError(str(exc)) from exc
         except (SQLAlchemyError, RepositoryError) as exc:
-            raise WorkspacePersistenceError("Failed to persist workspace mutation.") from exc
+            raise WorkspacePersistenceError("Failed to process workspace operation.") from exc
+
+    def _run_mutation(
+        self,
+        attempt_id: uuid.UUID,
+        expected_revision: int,
+        action: Callable[[], WorkspaceMutationResult[T]],
+    ) -> WorkspaceMutationResult[T]:
+        self._validate_inputs(attempt_id, expected_revision)
+        return self._translate_call(action, attempt_id=attempt_id)
+
+    def create_attempt(self, *, assessment_version: str) -> AttemptHydrationResponse:
+        """Create a new in-progress attempt seeded with the three candidate inbox threads."""
+        if not isinstance(assessment_version, str) or not assessment_version.strip():
+            raise WorkspaceValidationError("assessment_version must not be empty.")
+        return self._translate_call(
+            lambda: self._repository.create_attempt(
+                assessment_version=assessment_version,
+                inbox_threads=get_seed_inbox_thread_specs(),
+            )
+        )
+
+    def get_attempt(self, attempt_id: uuid.UUID) -> AttemptHydrationResponse:
+        """Hydrate complete candidate workspace state for an in-progress or submitted attempt."""
+        if not isinstance(attempt_id, uuid.UUID):
+            raise WorkspaceValidationError("attempt_id must be a valid UUID.")
+        return self._translate_call(
+            lambda: self._repository.get_attempt_state(attempt_id),
+            attempt_id=attempt_id,
+        )
 
     def open_evidence(
         self,

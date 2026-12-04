@@ -7,7 +7,13 @@ from fastapi import FastAPI
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.errors import register_exception_handlers
-from app.api.routes import health_router, submissions_router, workspace_router
+from app.api.routes import (
+    attempts_router,
+    health_router,
+    scenario_router,
+    submissions_router,
+    workspace_router,
+)
 from app.config import Settings, get_settings
 from app.database import (
     SessionLocal,
@@ -76,6 +82,8 @@ def create_app(
 
     register_exception_handlers(application)
     application.include_router(health_router)
+    application.include_router(scenario_router)
+    application.include_router(attempts_router)
     application.include_router(workspace_router)
     application.include_router(submissions_router)
     return application

@@ -1,6 +1,6 @@
 """Repository layer, snapshot hydration, and atomic persistence for CloudVault attempts."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
@@ -26,13 +26,26 @@ from app.models import (
     TriageDecision,
 )
 from app.models.base import utcnow
+from app.schemas.attempt import (
+    AttemptHydrationResponse,
+    HydratedEvidenceItemSchema,
+    HydratedInboxReplySchema,
+    HydratedInboxThreadSchema,
+    HydratedTriageDecisionSchema,
+)
 from app.schemas.common import (
     EvidenceFlagStatus,
     FindingClassification,
     FindingSeverity,
     InboxThreadStatus,
 )
-from app.schemas.submission import AssessmentSubmissionPayload
+from app.schemas.submission import (
+    AssessmentSubmissionPayload,
+    ScoreItemResponse,
+    SkillScoreResponse,
+    SubmitAttemptResponse,
+    ToneProvenanceResponse,
+)
 from app.services.scoring.contracts import (
     CRITERION_SPECS,
     EXPECTED_CRITERIA_BY_SKILL,
@@ -54,6 +67,19 @@ T = TypeVar("T")
 _VALID_EVIDENCE_IDS: frozenset[str] = frozenset(EvidenceId.__args__)
 _VALID_FLAG_STATUSES: frozenset[str] = frozenset(EvidenceFlagStatus.__args__)
 _MIN_UTC = datetime.min.replace(tzinfo=timezone.utc)
+_CANONICAL_THREAD_ORDER: dict[str, int] = {
+    "dpo_legal": 0,
+    "client_security": 1,
+    "marketing_manager": 2,
+}
+_CANONICAL_SKILL_ORDER: dict[str, int] = {
+    "skill_1": 0,
+    "skill_2": 1,
+    "skill_3": 2,
+}
+_CANONICAL_CRITERION_ORDER: dict[str, int] = {
+    cid: idx for idx, cid in enumerate(CRITERION_SPECS.keys())
+}
 
 
 class RepositoryError(RuntimeError):
@@ -390,6 +416,106 @@ class AttemptRepository:
 
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
+
+    def create_attempt(
+        self,
+        *,
+        assessment_version: str,
+        inbox_threads: Sequence[tuple[ThreadId, str, str]],
+    ) -> AttemptHydrationResponse:
+        """Atomically create a new in-progress Attempt, seed 3 InboxThreads, and log attempt_started."""
+        expected_thread_ids = set(_CANONICAL_THREAD_ORDER.keys())
+        provided_thread_ids = [t[0] for t in inbox_threads]
+        if len(provided_thread_ids) != 3 or set(provided_thread_ids) != expected_thread_ids:
+            raise SnapshotConsistencyError(
+                "Attempt initialization requires exactly the three canonical stakeholder threads."
+            )
+
+        now_ts = utcnow()
+        with write_transaction(self._session_factory) as session:
+            attempt = Attempt(
+                assessment_version=assessment_version,
+                status="in_progress",
+                started_at=now_ts,
+                submitted_at=None,
+                revision=1,
+            )
+            session.add(attempt)
+            session.flush()
+
+            created_threads: list[InboxThread] = []
+            for thread_id, stakeholder_role, subject in sorted(
+                inbox_threads,
+                key=lambda item: _CANONICAL_THREAD_ORDER[item[0]],
+            ):
+                thread = InboxThread(
+                    attempt_id=attempt.id,
+                    thread_id=thread_id,
+                    stakeholder_role=stakeholder_role,
+                    subject=subject,
+                    status="unread",
+                    created_at=now_ts,
+                )
+                session.add(thread)
+                created_threads.append(thread)
+
+            session.add(
+                Event(
+                    attempt_id=attempt.id,
+                    event_type="attempt_started",
+                    entity_type="attempt",
+                    entity_id=str(attempt.id),
+                    payload={"assessment_version": assessment_version},
+                    created_at=now_ts,
+                )
+            )
+            session.flush()
+
+            return AttemptHydrationResponse(
+                attempt_id=_as_uuid(attempt.id),
+                status="in_progress",
+                revision=attempt.revision,
+                started_at=_normalize_utc(attempt.started_at, field_name="attempt.started_at"),
+                submitted_at=None,
+                assessment_version=attempt.assessment_version,
+                evidence_items=[],
+                triage_decisions=[],
+                inbox_threads=[
+                    HydratedInboxThreadSchema(
+                        thread_id=thread.thread_id,  # type: ignore[arg-type]
+                        stakeholder_role=thread.stakeholder_role,
+                        subject=thread.subject,
+                        status="unread",
+                        replies=[],
+                    )
+                    for thread in created_threads
+                ],
+                submission=_empty_submission_payload(),
+                submission_updated_at=None,
+                result=None,
+            )
+
+    def get_attempt_state(self, attempt_id: uuid.UUID) -> AttemptHydrationResponse:
+        """Read and hydrate complete candidate workspace state for in-progress or submitted attempts."""
+        with read_transaction(self._session_factory) as session:
+            stmt = (
+                select(Attempt)
+                .where(Attempt.id == attempt_id)
+                .options(
+                    selectinload(Attempt.evidence_items),
+                    selectinload(Attempt.triage_decisions),
+                    selectinload(Attempt.inbox_threads).selectinload(InboxThread.replies),
+                    selectinload(Attempt.submission),
+                    selectinload(Attempt.result),
+                    selectinload(Attempt.skill_scores).selectinload(SkillScore.score_items),
+                    selectinload(Attempt.tone_provenance),
+                )
+            )
+            attempt = session.execute(stmt).scalar_one_or_none()
+            if attempt is None:
+                raise AttemptNotFoundError(f"Attempt {attempt_id} not found.")
+
+            return _build_attempt_hydration_response(attempt)
 
     def get_attempt_for_submission(self, session: Session, attempt_id: uuid.UUID) -> Attempt:
         """Load an Attempt and all child collections required for snapshot hydration."""
@@ -951,3 +1077,175 @@ def _upsert_submission_row(
     submission.containment_order = list(payload.containment_order)
     submission.containment_rationale = payload.containment_rationale
     return submission
+
+
+def _empty_submission_payload() -> AssessmentSubmissionPayload:
+    return AssessmentSubmissionPayload(
+        correlated_evidence_ids=[],
+        timeline_note="",
+        fact_vs_assumption={},
+        data_sensitivity=None,
+        regulatory_policy_ids=[],
+        notification_decision=None,
+        containment_actions=[],
+        containment_order=[],
+        containment_rationale="",
+    )
+
+
+def _build_attempt_hydration_response(attempt: Attempt) -> AttemptHydrationResponse:
+    attempt_id = _as_uuid(attempt.id)
+
+    evidence_items = [
+        HydratedEvidenceItemSchema(
+            evidence_id=item.evidence_id,  # type: ignore[arg-type]
+            opened_at=_normalize_optional_utc(item.opened_at),
+            flag_status=item.flag_status,  # type: ignore[arg-type]
+            notes=item.notes,
+            updated_at=_normalize_utc(item.updated_at, field_name="evidence_item.updated_at"),
+        )
+        for item in sorted(attempt.evidence_items, key=lambda row: row.evidence_id)
+    ]
+
+    triage_decisions = [
+        HydratedTriageDecisionSchema(
+            finding_id=decision.finding_id,  # type: ignore[arg-type]
+            classification=decision.classification,  # type: ignore[arg-type]
+            severity=decision.severity,  # type: ignore[arg-type]
+            notes=decision.notes,
+            updated_at=_normalize_utc(decision.updated_at, field_name="triage_decision.updated_at"),
+        )
+        for decision in sorted(attempt.triage_decisions, key=lambda row: row.finding_id)
+    ]
+
+    inbox_threads = [
+        HydratedInboxThreadSchema(
+            thread_id=thread.thread_id,  # type: ignore[arg-type]
+            stakeholder_role=thread.stakeholder_role,
+            subject=thread.subject,
+            status=thread.status,  # type: ignore[arg-type]
+            replies=[
+                HydratedInboxReplySchema(
+                    reply_id=_as_uuid(reply.id),
+                    thread_id=thread.thread_id,  # type: ignore[arg-type]
+                    reply_text=reply.reply_text,
+                    submitted_at=_normalize_optional_utc(reply.submitted_at),
+                )
+                for reply in sorted(
+                    thread.replies,
+                    key=lambda row: (
+                        _normalize_optional_utc(row.submitted_at) or _MIN_UTC,
+                        str(row.id),
+                    ),
+                )
+            ],
+        )
+        for thread in sorted(
+            attempt.inbox_threads,
+            key=lambda row: _CANONICAL_THREAD_ORDER.get(row.thread_id, 99),
+        )
+    ]
+
+    if attempt.submission is not None:
+        sub = attempt.submission
+        submission_payload = AssessmentSubmissionPayload(
+            correlated_evidence_ids=list(sub.correlated_evidence_ids),  # type: ignore[arg-type]
+            timeline_note=sub.timeline_note,
+            fact_vs_assumption=dict(sub.fact_vs_assumption),  # type: ignore[arg-type]
+            data_sensitivity=sub.data_sensitivity,
+            regulatory_policy_ids=list(sub.regulatory_policy_ids),  # type: ignore[arg-type]
+            notification_decision=sub.notification_decision,
+            containment_actions=list(sub.containment_actions),  # type: ignore[arg-type]
+            containment_order=list(sub.containment_order),  # type: ignore[arg-type]
+            containment_rationale=sub.containment_rationale,
+        )
+        submission_updated_at = _normalize_utc(
+            sub.updated_at,
+            field_name="assessment_submission.updated_at",
+        )
+    else:
+        submission_payload = _empty_submission_payload()
+        submission_updated_at = None
+
+    persisted_result: SubmitAttemptResponse | None = None
+    if attempt.status == "submitted":
+        if (
+            attempt.result is None
+            or len(attempt.skill_scores) != 3
+            or len(attempt.tone_provenance) != 3
+        ):
+            raise SnapshotConsistencyError(
+                f"Submitted attempt {attempt_id} is missing persisted assessment results."
+            )
+        res = attempt.result
+        persisted_result = SubmitAttemptResponse(
+            attempt_id=attempt_id,
+            status="submitted",
+            revision=attempt.revision,
+            submitted_at=_normalize_utc(attempt.submitted_at, field_name="attempt.submitted_at"),
+            scored_at=_normalize_utc(res.scored_at, field_name="assessment_result.scored_at"),
+            assessment_version=res.assessment_version,
+            total_score=res.total_score,
+            max_total_score=res.max_total_score,
+            grading_summary_mode=res.grading_summary_mode,  # type: ignore[arg-type]
+            llm_points_awarded=res.llm_points_awarded,
+            fallback_points_awarded=res.fallback_points_awarded,
+            skill_scores=[
+                SkillScoreResponse(
+                    skill_id=skill.skill_id,  # type: ignore[arg-type]
+                    skill_name=skill.skill_name,
+                    raw_score=skill.raw_score,
+                    score=skill.score,
+                    max_score=skill.max_score,
+                    items=[
+                        ScoreItemResponse(
+                            criterion_id=item.criterion_id,
+                            awarded_points=item.awarded_points,
+                            max_points=item.max_points,
+                            passed=item.passed,
+                            explanation=item.explanation,
+                            evaluation_rule=item.evaluation_rule,
+                        )
+                        for item in sorted(
+                            skill.score_items,
+                            key=lambda row: _CANONICAL_CRITERION_ORDER.get(row.criterion_id, 999),
+                        )
+                    ],
+                )
+                for skill in sorted(
+                    attempt.skill_scores,
+                    key=lambda row: _CANONICAL_SKILL_ORDER.get(row.skill_id, 99),
+                )
+            ],
+            tone_provenance=[
+                ToneProvenanceResponse(
+                    thread_id=prov.thread_id,  # type: ignore[arg-type]
+                    criterion_id=prov.criterion_id,  # type: ignore[arg-type]
+                    evaluation_mode=prov.evaluation_mode,  # type: ignore[arg-type]
+                    awarded_points=prov.awarded_points,
+                    max_points=prov.max_points,
+                    llm_attempted=prov.llm_attempted,
+                    fallback_triggered=prov.fallback_triggered,
+                    fallback_reason=prov.fallback_reason,  # type: ignore[arg-type]
+                )
+                for prov in sorted(
+                    attempt.tone_provenance,
+                    key=lambda row: _CANONICAL_THREAD_ORDER.get(row.thread_id, 99),
+                )
+            ],
+        )
+
+    return AttemptHydrationResponse(
+        attempt_id=attempt_id,
+        status=attempt.status,  # type: ignore[arg-type]
+        revision=attempt.revision,
+        started_at=_normalize_utc(attempt.started_at, field_name="attempt.started_at"),
+        submitted_at=_normalize_optional_utc(attempt.submitted_at),
+        assessment_version=attempt.assessment_version,
+        evidence_items=evidence_items,
+        triage_decisions=triage_decisions,
+        inbox_threads=inbox_threads,
+        submission=submission_payload,
+        submission_updated_at=submission_updated_at,
+        result=persisted_result,
+    )
