@@ -1,6 +1,6 @@
 import React from "react";
 import { Save } from "lucide-react";
-import { formatUtcTimestamp } from "@/components/evidence/evidence-helpers";
+import { TriageSaveStatus } from "./TriageSaveStatus";
 
 export interface ContainmentRationaleEditorProps {
   rationale: string;
@@ -24,28 +24,21 @@ export function ContainmentRationaleEditor({
   onSaveOrderAndRationale,
 }: ContainmentRationaleEditorProps) {
   return (
-    <div className="space-y-3">
+    <div className="cv-card space-y-3.5 p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label
           htmlFor="containment-rationale-input"
-          className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]"
+          className="cv-section-label"
         >
           Containment Sequence &amp; Trade-Off Rationale
         </label>
         <div className="text-xs">
-          {isReadOnly ? (
-            <span className="font-mono text-[var(--cv-ink-muted)]">Read-only</span>
-          ) : isSaving ? (
-            <span className="font-mono text-[var(--cv-ink-primary)]">Saving...</span>
-          ) : isDirty ? (
-            <span className="font-medium text-[var(--cv-amber-ink)]">
-              Unsaved edits
-            </span>
-          ) : lastSavedAt ? (
-            <span className="font-mono text-[var(--cv-ink-muted)] tabular-nums">
-              Saved · {formatUtcTimestamp(lastSavedAt)}
-            </span>
-          ) : null}
+          <TriageSaveStatus
+            isReadOnly={isReadOnly}
+            isSaving={isSaving}
+            isDirty={isDirty}
+            lastSavedAt={lastSavedAt}
+          />
         </div>
       </div>
 
@@ -56,21 +49,24 @@ export function ContainmentRationaleEditor({
         disabled={isReadOnly || isSaving}
         onChange={(event) => onChangeRationale(event.target.value)}
         placeholder="Explain the reasoning behind your priority order and operational/forensic trade-offs..."
-        className="w-full rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] px-3 py-2 text-sm text-[var(--cv-ink-primary)] placeholder:text-[var(--cv-ink-muted)] disabled:cursor-not-allowed disabled:bg-[var(--cv-surface-muted)] disabled:opacity-75"
+        className="w-full rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-muted)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--cv-ink-primary)] placeholder:text-[var(--cv-ink-tertiary)] transition-colors focus:border-[var(--cv-accent-ink)] focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--cv-accent-ink)_25%,transparent)] disabled:cursor-not-allowed disabled:opacity-70"
       />
 
       {saveError ? (
-        <p role="alert" className="text-xs text-[var(--cv-crimson-ink)]">
+        <p
+          role="alert"
+          className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-crimson-border)] bg-[var(--cv-crimson-bg)] px-3 py-2 text-xs text-[var(--cv-critical-fg)]"
+        >
           Save failed: {saveError}
         </p>
       ) : null}
 
-      <div className="flex justify-end">
+      <div className="flex justify-end border-t border-[var(--cv-border)] pt-4">
         <button
           type="button"
           disabled={isReadOnly || isSaving || !isDirty}
           onClick={onSaveOrderAndRationale}
-          className="inline-flex items-center gap-1.5 rounded-[var(--cv-radius-sm)] bg-[var(--cv-accent-ink)] px-3.5 py-1.5 text-xs font-medium text-[var(--cv-ink-inverse)] hover:bg-[var(--cv-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="cv-btn-primary px-4 py-1.5 text-xs"
         >
           <Save className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Save Order &amp; Rationale</span>
