@@ -129,7 +129,7 @@ export function SubmitConfirmationPanel({
         <div
           role="region"
           aria-label="Final submission confirmation"
-          className="cv-animate-enter space-y-4 rounded-[var(--cv-radius-md)] border border-[var(--cv-crimson-border)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--cv-amber-ink)_8%,var(--cv-surface-elevated)),color-mix(in_srgb,var(--cv-crimson-ink)_8%,var(--cv-surface-paper)))] p-5 text-xs shadow-[var(--cv-shadow-elevated)]"
+          className="cv-animate-enter space-y-4 rounded-[var(--cv-radius-md)] border border-[var(--cv-crimson-border)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--cv-amber-ink)_8%,var(--cv-surface-elevated)),color-mix(in_srgb,var(--cv-crimson-ink)_8%,var(--cv-surface-paper)))] p-5 text-xs shadow-[var(--cv-shadow-card-hover)]"
         >
           <div className="flex items-start gap-3">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--cv-amber-border)] bg-[var(--cv-amber-bg)]">
@@ -163,7 +163,7 @@ export function SubmitConfirmationPanel({
               disabled={blocked}
               aria-busy={submitting}
               onClick={() => void handleConfirmClick()}
-              className="inline-flex items-center gap-1.5 rounded-[var(--cv-radius-sm)] bg-[var(--cv-crimson-ink)] px-4 py-2 text-xs font-semibold text-[var(--cv-ink-primary)] shadow-[0_0_24px_color-mix(in_srgb,var(--cv-crimson-ink)_32%,transparent)] transition-all hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cv-crimson-ink)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-[var(--cv-radius-sm)] border border-[color-mix(in_srgb,var(--cv-crimson-ink)_90%,var(--cv-ink-primary))] bg-[color-mix(in_srgb,var(--cv-crimson-ink)_76%,var(--cv-ink-inverse))] px-4 py-2 text-xs font-semibold text-[var(--cv-ink-primary)] shadow-[0_0_24px_color-mix(in_srgb,var(--cv-crimson-ink)_32%,transparent)] transition-all hover:bg-[color-mix(in_srgb,var(--cv-crimson-ink)_86%,var(--cv-ink-inverse))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cv-crimson-ink)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>

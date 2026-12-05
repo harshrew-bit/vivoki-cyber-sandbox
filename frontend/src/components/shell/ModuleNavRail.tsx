@@ -144,7 +144,7 @@ export function ModuleNavRail({
         {indicator ? (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 hidden rounded-[var(--cv-radius-sm)] border border-[var(--cv-accent-border)] bg-[var(--cv-accent-soft)] shadow-[inset_2px_0_0_var(--cv-accent)] transition-[transform,height] duration-[220ms] ease-[var(--cv-ease-spring)] min-[900px]:block"
+            className="pointer-events-none absolute inset-x-0 hidden rounded-[var(--cv-radius-sm)] border border-[var(--cv-accent-border)] bg-[var(--cv-accent-soft)] shadow-[inset_2px_0_0_var(--cv-accent)] transition-[transform,height] duration-[220ms] ease-[var(--cv-ease-spring)] motion-reduce:transition-none min-[900px]:block"
             style={{
               height: `${indicator.height}px`,
               transform: `translateY(${indicator.top}px)`,

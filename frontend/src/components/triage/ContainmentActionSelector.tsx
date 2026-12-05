@@ -88,11 +88,11 @@ export function ContainmentActionSelector({
               <span
                 aria-hidden="true"
                 className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-all duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--cv-accent-ink)] ${
-                  checked
-                    ? destructive
-                      ? "border-[var(--cv-crimson-ink)] bg-[var(--cv-crimson-ink)] text-[var(--cv-ink-primary)]"
-                      : "border-[var(--cv-accent-ink)] bg-[var(--cv-accent-ink)] text-[var(--cv-ink-inverse)]"
-                    : "border-[var(--cv-border-strong)] bg-[var(--cv-surface-muted)]"
+                      checked
+                        ? destructive
+                          ? "border-[var(--cv-crimson-ink)] bg-[color-mix(in_srgb,var(--cv-crimson-ink)_76%,var(--cv-ink-inverse))] text-[var(--cv-ink-primary)]"
+                          : "border-[var(--cv-accent-ink)] bg-[var(--cv-accent-ink)] text-[var(--cv-ink-inverse)]"
+                        : "border-[var(--cv-border-strong)] bg-[var(--cv-surface-muted)]"
                 }`}
               >
                 {checked ? <Check className="h-3 w-3 stroke-[2.75]" /> : null}

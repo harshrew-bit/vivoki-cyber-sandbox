@@ -38,7 +38,7 @@ export function ReplyComposer({
       className={`cv-panel space-y-3 p-4 backdrop-blur-md transition-colors sm:p-5 lg:sticky lg:bottom-4 ${
         isReadOnly
           ? "bg-[color-mix(in_srgb,var(--cv-surface-muted)_92%,var(--cv-surface-paper))]"
-          : "bg-[color-mix(in_srgb,var(--cv-surface-elevated)_94%,var(--cv-surface-paper))] shadow-[var(--cv-shadow-elevated)]"
+          : "bg-[color-mix(in_srgb,var(--cv-surface-elevated)_94%,var(--cv-surface-paper))] shadow-[var(--cv-shadow-card-hover)]"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
