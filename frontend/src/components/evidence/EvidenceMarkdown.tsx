@@ -118,30 +118,34 @@ export function EvidenceMarkdown({ content }: EvidenceMarkdownProps) {
             </pre>
           ),
           table: ({ children }) => (
-            <div className="overflow-x-auto rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)]">
+            <div className="overflow-x-auto rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)] bg-[var(--cv-surface-muted)]">
               <table className="w-full border-collapse text-left text-xs">
                 {children}
               </table>
             </div>
           ),
           thead: ({ children }) => (
-            <thead className="border-b border-[var(--cv-border)] bg-[var(--cv-surface-muted)] text-[var(--cv-ink-primary)]">
+            <thead className="border-b border-[var(--cv-border)] bg-[var(--cv-surface-elevated)] text-[11px] uppercase tracking-[0.06em] text-[var(--cv-ink-tertiary)]">
               {children}
             </thead>
           ),
           tbody: ({ children }) => (
-            <tbody className="divide-y divide-[var(--cv-border)] bg-[var(--cv-surface-elevated)]">
+            <tbody className="divide-y divide-[var(--cv-border)] bg-[color-mix(in_srgb,var(--cv-surface-muted)_70%,transparent)]">
               {children}
             </tbody>
           ),
-          tr: ({ children }) => <tr>{children}</tr>,
+          tr: ({ children }) => (
+            <tr className="transition-colors hover:bg-[var(--cv-surface-subtle)]">
+              {children}
+            </tr>
+          ),
           th: ({ children }) => (
-            <th className="px-3 py-2 font-semibold text-[var(--cv-ink-primary)]">
+            <th className="px-3.5 py-2.5 font-semibold text-[var(--cv-ink-secondary)]">
               {children}
             </th>
           ),
           td: ({ children }) => (
-            <td className="px-3 py-2 align-top text-[var(--cv-ink-secondary)] tabular-nums">
+            <td className="px-3.5 py-2.5 align-top font-mono text-[12px] text-[var(--cv-ink-secondary)] tabular-nums">
               {children}
             </td>
           ),

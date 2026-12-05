@@ -16,6 +16,7 @@ import { EvidenceFilters } from "./EvidenceFilters";
 import { EvidenceList } from "./EvidenceList";
 import { InvestigationTimeline } from "./InvestigationTimeline";
 import { InvestigationWorkspace } from "./InvestigationWorkspace";
+import { useSlidingIndicator } from "@/components/shell/useSlidingIndicator";
 
 type VaultSubView = "catalogue" | "timeline" | "investigation";
 
@@ -256,6 +257,9 @@ export function EvidenceVault() {
     }
   }, [attempt, draftCorrelatedIds, draftTimelineNote, isReadOnly, patchSubmissionDraft]);
 
+  const { containerRef: tablistRef, registerItem: registerTab, indicator: tabIndicator } =
+    useSlidingIndicator(subView);
+
   if (!scenario || !attempt) {
     return null;
   }
@@ -277,57 +281,72 @@ export function EvidenceVault() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-4 shadow-[var(--cv-shadow-hairline)] sm:flex-row sm:items-center sm:justify-between">
+      <div className="cv-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]">
+          <p className="cv-section-label">
             Evidence Vault Workspace
           </p>
-          <p className="mt-0.5 text-xs text-[var(--cv-ink-secondary)]">
+          <p className="mt-1 text-xs leading-relaxed text-[var(--cv-ink-secondary)]">
             Review all {scenario.evidence.length} telemetry artifacts, verify
             opening state before flagging, record notes, and synthesize chronology.
           </p>
         </div>
 
         <div
+          ref={tablistRef}
           role="tablist"
           aria-label="Evidence vault views"
-          className="flex flex-wrap gap-1.5"
+          className="relative inline-flex flex-wrap items-center gap-1 rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-muted)] p-1"
         >
+          {tabIndicator.ready ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0 top-0 rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] shadow-[var(--cv-shadow-hairline)] transition-[transform,width,height] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+              style={{
+                transform: `translate3d(${tabIndicator.left}px, ${tabIndicator.top}px, 0)`,
+                width: tabIndicator.width,
+                height: tabIndicator.height,
+              }}
+            />
+          ) : null}
           <button
+            ref={registerTab("catalogue")}
             type="button"
             role="tab"
             aria-selected={subView === "catalogue"}
             onClick={() => setSubView("catalogue")}
-            className={`rounded-[var(--cv-radius-sm)] border px-3 py-1.5 text-xs font-medium ${
+            className={`relative z-10 rounded-[var(--cv-radius-sm)] px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cv-accent-ink)] ${
               subView === "catalogue"
-                ? "border-[var(--cv-accent-ink)] bg-[var(--cv-accent-ink)] text-[var(--cv-ink-inverse)]"
-                : "border-[var(--cv-border)] bg-[var(--cv-surface-elevated)] text-[var(--cv-ink-secondary)] hover:text-[var(--cv-ink-primary)]"
+                ? `${tabIndicator.ready ? "" : "border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] "}text-[var(--cv-ink-primary)]`
+                : "text-[var(--cv-ink-tertiary)] hover:text-[var(--cv-ink-primary)]"
             }`}
           >
             Catalogue &amp; Inspection
           </button>
           <button
+            ref={registerTab("timeline")}
             type="button"
             role="tab"
             aria-selected={subView === "timeline"}
             onClick={() => setSubView("timeline")}
-            className={`rounded-[var(--cv-radius-sm)] border px-3 py-1.5 text-xs font-medium ${
+            className={`relative z-10 rounded-[var(--cv-radius-sm)] px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cv-accent-ink)] ${
               subView === "timeline"
-                ? "border-[var(--cv-accent-ink)] bg-[var(--cv-accent-ink)] text-[var(--cv-ink-inverse)]"
-                : "border-[var(--cv-border)] bg-[var(--cv-surface-elevated)] text-[var(--cv-ink-secondary)] hover:text-[var(--cv-ink-primary)]"
+                ? `${tabIndicator.ready ? "" : "border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] "}text-[var(--cv-ink-primary)]`
+                : "text-[var(--cv-ink-tertiary)] hover:text-[var(--cv-ink-primary)]"
             }`}
           >
             Chronological Timeline
           </button>
           <button
+            ref={registerTab("investigation")}
             type="button"
             role="tab"
             aria-selected={subView === "investigation"}
             onClick={() => setSubView("investigation")}
-            className={`rounded-[var(--cv-radius-sm)] border px-3 py-1.5 text-xs font-medium ${
+            className={`relative z-10 rounded-[var(--cv-radius-sm)] px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cv-accent-ink)] ${
               subView === "investigation"
-                ? "border-[var(--cv-accent-ink)] bg-[var(--cv-accent-ink)] text-[var(--cv-ink-inverse)]"
-                : "border-[var(--cv-border)] bg-[var(--cv-surface-elevated)] text-[var(--cv-ink-secondary)] hover:text-[var(--cv-ink-primary)]"
+                ? `${tabIndicator.ready ? "" : "border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] "}text-[var(--cv-ink-primary)]`
+                : "text-[var(--cv-ink-tertiary)] hover:text-[var(--cv-ink-primary)]"
             }`}
           >
             Correlation &amp; Narrative
@@ -343,7 +362,7 @@ export function EvidenceVault() {
             onSelectFilter={setActiveFilter}
           />
 
-          <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start">
+          <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
             <div className={selectedEvidence ? "hidden lg:block" : "block"}>
               <EvidenceList
                 items={filteredEvidence}
@@ -392,15 +411,17 @@ export function EvidenceVault() {
                   }
                 />
               ) : (
-                <div className="rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-8 text-center shadow-[var(--cv-shadow-hairline)]">
-                  <FileSearch
-                    className="mx-auto h-6 w-6 text-[var(--cv-ink-muted)]"
-                    aria-hidden="true"
-                  />
-                  <h2 className="mt-3 text-sm font-medium text-[var(--cv-ink-primary)]">
+                <div className="cv-card flex flex-col items-center justify-center px-6 py-16 text-center">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[var(--cv-border-strong)] bg-[color-mix(in_srgb,var(--cv-accent-ink)_10%,var(--cv-surface-elevated))] shadow-[var(--cv-shadow-hairline)]">
+                    <FileSearch
+                      className="h-5 w-5 text-[var(--cv-accent-ink)]"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <h2 className="mt-4 text-sm font-medium text-[var(--cv-ink-primary)]">
                     Select an evidence artifact to begin review
                   </h2>
-                  <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[var(--cv-ink-secondary)]">
+                  <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[var(--cv-ink-secondary)]">
                     Opening an artifact records an audited review timestamp on the
                     server and unlocks classification flagging and analyst note
                     persistence.

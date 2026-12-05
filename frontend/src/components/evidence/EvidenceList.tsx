@@ -1,4 +1,5 @@
 import React from "react";
+import { FilterX } from "lucide-react";
 import type {
   CandidateEvidenceItemSchema,
   EvidenceId,
@@ -33,19 +34,21 @@ export function EvidenceList({
     return (
       <div
         role="status"
-        className="rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-5 text-sm"
+        className="cv-card flex flex-col items-center justify-center px-5 py-10 text-center"
       >
-        <p className="font-medium text-[var(--cv-ink-primary)]">
+        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--cv-border-strong)] bg-[var(--cv-surface-muted)]">
+          <FilterX className="h-4 w-4 text-[var(--cv-ink-tertiary)]" aria-hidden="true" />
+        </div>
+        <p className="mt-3 text-sm font-medium text-[var(--cv-ink-primary)]">
           No evidence artifacts match the selected filter.
         </p>
         <p className="mt-1 text-xs text-[var(--cv-ink-secondary)]">
-          Filter &ldquo;{activeFilter.replace("_", " ")}&rdquo; currently has 0 items
-          in the hydrated workspace state.
+          Active filter: {activeFilter.replace(/_/g, " ")}
         </p>
         <button
           type="button"
           onClick={onResetFilter}
-          className="mt-3 rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--cv-ink-primary)] hover:bg-[var(--cv-surface-subtle)]"
+          className="cv-btn-secondary mt-4 px-3.5 py-1.5 text-xs"
         >
           Show All Evidence
         </button>
@@ -56,18 +59,27 @@ export function EvidenceList({
   return (
     <ul
       aria-label="Evidence artifacts"
-      className="divide-y divide-[var(--cv-border)] overflow-hidden rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] shadow-[var(--cv-shadow-hairline)]"
+      className="space-y-2.5 lg:max-h-[calc(100vh-14.5rem)] lg:overflow-y-auto lg:pr-1"
     >
-      {items.map((item) => (
-        <EvidenceListItem
-          key={item.id}
-          item={item}
-          evidenceState={resolveEvidenceState(item.id, hydratedMap)}
-          isSelected={selectedEvidenceId === item.id}
-          hasUnsavedNote={unsavedNoteDrafts[item.id] !== undefined}
-          onSelect={() => onSelectEvidence(item.id)}
-        />
-      ))}
+      {items.map((item, index) => {
+        const evidenceState = resolveEvidenceState(item.id, hydratedMap);
+        const hasUnsavedNote = unsavedNoteDrafts[item.id] !== undefined;
+        return (
+          <li
+            key={item.id}
+            className="cv-stagger-item"
+            style={{ "--cv-stagger-idx": Math.min(index, 7) } as React.CSSProperties}
+          >
+            <EvidenceListItem
+              item={item}
+              evidenceState={evidenceState}
+              isSelected={item.id === selectedEvidenceId}
+              hasUnsavedNote={hasUnsavedNote}
+              onSelect={() => onSelectEvidence(item.id)}
+            />
+          </li>
+        );
+      })}
     </ul>
   );
 }
