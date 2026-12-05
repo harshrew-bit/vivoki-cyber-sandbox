@@ -99,23 +99,23 @@ export function StakeholderInbox() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-2 rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-4 shadow-[var(--cv-shadow-hairline)] sm:flex-row sm:items-center sm:justify-between">
+      <div className="cv-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]">
+          <p className="cv-section-label">
             Stakeholder Inbox
           </p>
-          <p className="mt-0.5 text-xs text-[var(--cv-ink-secondary)]">
+          <p className="mt-1 text-xs leading-relaxed text-[var(--cv-ink-secondary)]">
             Respond separately to Legal/DPO, Enterprise Client Security, and Growth
             Marketing using verified facts, explicit unknowns, and next-step
             ownership.
           </p>
         </div>
-        <span className="self-start rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)] bg-[var(--cv-surface-elevated)] px-2.5 py-1 font-mono text-xs text-[var(--cv-ink-primary)] tabular-nums sm:self-center">
+        <span className="self-start rounded-full border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] px-3 py-1 font-mono text-xs text-[var(--cv-ink-primary)] tabular-nums sm:self-center">
           {repliedCount} / {mergedThreads.length} threads replied
         </span>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[310px_minmax(0,1fr)] lg:items-start">
+      <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
         <ThreadList
           threads={mergedThreads}
           selectedThreadId={activeThread.threadId}

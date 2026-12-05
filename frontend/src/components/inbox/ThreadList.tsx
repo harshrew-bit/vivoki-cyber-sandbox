@@ -17,11 +17,8 @@ export function ThreadList({
   onSelectThread,
 }: ThreadListProps) {
   return (
-    <ul
-      aria-label="Stakeholder threads"
-      className="divide-y divide-[var(--cv-border)] overflow-hidden rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] shadow-[var(--cv-shadow-hairline)]"
-    >
-      {threads.map((thread) => {
+    <ul aria-label="Stakeholder threads" className="space-y-2.5">
+      {threads.map((thread, index) => {
         const draft = draftsByThreadId[thread.threadId] ?? "";
         return (
           <ThreadListItem
@@ -29,6 +26,7 @@ export function ThreadList({
             thread={thread}
             isSelected={selectedThreadId === thread.threadId}
             hasUnsavedDraft={draft.length > 0}
+            staggerIndex={index}
             onSelect={() => onSelectThread(thread.threadId)}
           />
         );

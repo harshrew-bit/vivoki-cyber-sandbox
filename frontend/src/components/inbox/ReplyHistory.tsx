@@ -14,35 +14,40 @@ export function ReplyHistory({ replies }: ReplyHistoryProps) {
       className="space-y-3"
     >
       <div className="flex items-center justify-between border-b border-[var(--cv-border)] pb-2">
-        <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]">
+        <h3 className="cv-section-label">
           Your Sent Replies ({replies.length})
         </h3>
-        <span className="font-mono text-[11px] text-[var(--cv-ink-muted)]">
+        <span className="font-mono text-[11px] text-[var(--cv-ink-tertiary)]">
           Chronological (UTC)
         </span>
       </div>
 
       {replies.length === 0 ? (
-        <p className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)] bg-[var(--cv-surface-muted)]/60 px-3.5 py-3 text-xs text-[var(--cv-ink-secondary)]">
+        <p className="cv-panel px-4 py-3.5 text-xs leading-relaxed text-[var(--cv-ink-secondary)]">
           No candidate response has been sent on this thread yet. Compose your
           briefing below using verified facts and clear ownership.
         </p>
       ) : (
-        <ol className="space-y-2.5">
+        <ol className="space-y-3">
           {replies.map((reply, index) => (
             <li
               key={reply.reply_id}
-              className="rounded-[var(--cv-radius-md)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] p-4 shadow-[var(--cv-shadow-hairline)]"
+              className="cv-stagger-item relative overflow-hidden rounded-[var(--cv-radius-md)] border border-[color-mix(in_srgb,var(--cv-accent-ink)_28%,var(--cv-border))] bg-[color-mix(in_srgb,var(--cv-accent-ink)_5%,var(--cv-surface-elevated))] p-4 shadow-[var(--cv-shadow-hairline)]"
+              style={{ "--cv-stagger-idx": Math.min(index, 7) } as React.CSSProperties}
             >
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--cv-border)] pb-2 text-xs">
+              <span
+                aria-hidden="true"
+                className="absolute inset-y-3 left-0 w-0.5 rounded-r bg-[var(--cv-accent-ink)]"
+              />
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--cv-border)] pb-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-medium text-[var(--cv-ink-primary)]">
                   <CornerDownRight
-                    className="h-3.5 w-3.5 text-[var(--cv-ink-secondary)]"
+                    className="h-3.5 w-3.5 text-[var(--cv-accent-ink)]"
                     aria-hidden="true"
                   />
                   <span>Candidate Response #{index + 1}</span>
                 </span>
-                <span className="font-mono text-[11px] text-[var(--cv-ink-muted)] tabular-nums">
+                <span className="rounded-full border border-[var(--cv-border)] bg-[var(--cv-surface-muted)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--cv-ink-tertiary)] tabular-nums">
                   {reply.submitted_at
                     ? `Sent: ${formatUtcTimestamp(reply.submitted_at)}`
                     : "Sent: Timestamp unavailable"}
