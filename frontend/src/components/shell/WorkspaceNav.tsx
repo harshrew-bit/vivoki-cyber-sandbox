@@ -64,8 +64,10 @@ const WORKSPACE_SECTIONS: WorkspaceSectionDescriptor[] = [
   },
 ];
 
-function renderIcon(id: WorkspaceSectionDescriptor["id"]) {
-  const iconClass = "h-4 w-4 shrink-0 text-[var(--cv-ink-secondary)]";
+function renderIcon(id: WorkspaceSectionDescriptor["id"], isCurrent: boolean) {
+  const iconClass = isCurrent
+    ? "h-4 w-4 shrink-0 text-[var(--cv-accent)]"
+    : "h-4 w-4 shrink-0 text-[var(--cv-ink-secondary)]";
   switch (id) {
     case "overview":
       return <LayoutList className={iconClass} aria-hidden="true" />;
@@ -92,13 +94,13 @@ export function WorkspaceNav({
   return (
     <nav
       aria-label="Assessment workspaces"
-      className="rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-3 shadow-[var(--cv-shadow-hairline)]"
+      className="cv-card p-3.5"
     >
       <div className="mb-2.5 flex items-center justify-between border-b border-[var(--cv-border)] pb-2">
-        <h2 className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]">
+        <h2 className="cv-section-label">
           Investigation Modules
         </h2>
-        <span className="font-mono text-[11px] text-[var(--cv-ink-muted)]">
+        <span className="font-mono text-[11px] text-[var(--cv-ink-tertiary)]">
           Workspace Nav
         </span>
       </div>
@@ -116,20 +118,20 @@ export function WorkspaceNav({
                   onClick={() => onSelectSection(section.id)}
                   className={`w-full rounded-[var(--cv-radius-sm)] border px-3 py-2.5 text-left ${
                     isCurrent
-                      ? "border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)]"
-                      : "border-transparent bg-[var(--cv-surface-paper)] hover:border-[var(--cv-border)] hover:bg-[var(--cv-surface-elevated)]/70"
+                      ? "border-[var(--cv-accent-border)] bg-[var(--cv-accent-soft)] shadow-[inset_2px_0_0_var(--cv-accent)]"
+                      : "border-transparent bg-transparent hover:border-[var(--cv-border)] hover:bg-[var(--cv-surface-elevated)]/70"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 text-sm font-medium text-[var(--cv-ink-primary)]">
-                      {renderIcon(section.id)}
+                      {renderIcon(section.id, isCurrent)}
                       <span>{section.label}</span>
                     </span>
                     <span
-                      className={`rounded-[var(--cv-radius-sm)] border px-1.5 py-0.5 font-mono text-[11px] ${
+                      className={`rounded-[var(--cv-radius-pill)] border px-2 py-0.5 font-mono text-[10px] ${
                         isCurrent
-                          ? "border-[var(--cv-border-strong)] bg-[var(--cv-surface-subtle)] text-[var(--cv-ink-primary)]"
-                          : "border-[var(--cv-border)] bg-[var(--cv-surface-paper)] text-[var(--cv-ink-secondary)]"
+                          ? "border-[var(--cv-accent-border)] bg-[var(--cv-surface-terminal)] text-[var(--cv-accent)]"
+                          : "border-[var(--cv-border)] bg-[var(--cv-surface-muted)] text-[var(--cv-ink-tertiary)]"
                       }`}
                     >
                       {badgeText}
@@ -151,10 +153,10 @@ export function WorkspaceNav({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 text-sm font-medium text-[var(--cv-ink-primary)]">
-                  {renderIcon(section.id)}
+                  {renderIcon(section.id, isCurrent)}
                   <span>{section.label}</span>
                 </span>
-                <span className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--cv-ink-muted)]">
+                <span className="rounded-[var(--cv-radius-pill)] border border-[var(--cv-border)] bg-[var(--cv-surface-muted)] px-2 py-0.5 font-mono text-[10px] text-[var(--cv-ink-tertiary)]">
                   {badgeText}
                 </span>
               </div>
