@@ -1,42 +1,125 @@
 :root {
-  /* Core warm stone, paper & charcoal surface hierarchy */
-  --cv-canvas: #f6f5f1;
-  --cv-surface-muted: #efece6;
-  --cv-surface-paper: #faf9f6;
-  --cv-surface-elevated: #ffffff;
-  --cv-surface-subtle: #eae6de;
+  /* Layered matte graphite background palette */
+  --cv-bg-base: #0d0e10;
+  --cv-bg-mid: #16181c;
+  --cv-bg-top: #1c1f24;
+  --cv-canvas: #121417;
 
-  /* Hairline borders */
-  --cv-border: #e2dfd7;
-  --cv-border-strong: #cbc6bc;
+  /* Ambient highlights & pointer glow */
+  --cv-glow-tl: rgba(255, 255, 255, 0.05);
+  --cv-glow-br: rgba(143, 180, 255, 0.055);
+  --cv-cursor-glow: rgba(143, 180, 255, 0.06);
+  --cv-card-spotlight: rgba(255, 255, 255, 0.045);
 
-  /* Ink hierarchy */
-  --cv-ink-primary: #1c1b19;
-  --cv-ink-secondary: #5a5750;
-  --cv-ink-muted: #78736a;
-  --cv-ink-inverse: #faf9f6;
+  /* Matte graphite surface hierarchy */
+  --cv-surface-card-top: #1e2126;
+  --cv-surface-card-bottom: #181a1e;
+  --cv-surface-card: linear-gradient(180deg, #1e2126 0%, #181a1e 100%);
+  --cv-surface-paper: #191b20;
+  --cv-surface-elevated: #22262c;
+  --cv-surface-muted: #131519;
+  --cv-surface-subtle: #252931;
+  --cv-surface-terminal: #101215;
+  --cv-surface-glass: rgba(22, 24, 28, 0.78);
 
-  /* Meaningful restraint accents */
-  --cv-accent-ink: #2c2a26;
-  --cv-accent-hover: #3c3933;
+  /* Hairline borders & top edge specular highlights */
+  --cv-border: rgba(255, 255, 255, 0.06);
+  --cv-border-strong: rgba(255, 255, 255, 0.12);
+  --cv-border-hover: rgba(255, 255, 255, 0.18);
+  --cv-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --cv-shadow-terminal: inset 0 2px 10px rgba(0, 0, 0, 0.48);
 
-  --cv-amber-bg: #f6efe2;
-  --cv-amber-border: #dfc99b;
-  --cv-amber-ink: #7d5111;
+  /* Elevation shadows */
+  --cv-shadow-hairline: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --cv-shadow-card:
+    0 20px 44px -24px rgba(0, 0, 0, 0.8),
+    0 4px 16px -4px rgba(0, 0, 0, 0.45);
+  --cv-shadow-card-hover:
+    0 24px 52px -22px rgba(0, 0, 0, 0.88),
+    0 8px 22px -4px rgba(0, 0, 0, 0.52);
+  --cv-shadow-accent-glow: 0 0 28px rgba(143, 180, 255, 0.18);
 
-  --cv-crimson-bg: #f9ecec;
-  --cv-crimson-border: #e0baba;
-  --cv-crimson-ink: #8a2525;
+  /* Ink hierarchy (WCAG AA over dark graphite surfaces) */
+  --cv-ink-primary: #e8eaed;
+  --cv-ink-secondary: #9aa0a8;
+  --cv-ink-tertiary: #848b94;
+  --cv-ink-muted: #6b7178;
+  --cv-ink-inverse: #0d0e10;
 
-  /* Restrained radii & hairline elevation */
-  --cv-radius-sm: 4px;
-  --cv-radius-md: 6px;
-  --cv-shadow-hairline: 0 1px 2px rgba(28, 27, 25, 0.04);
+  /* Cool steel-blue/ice signature accent */
+  --cv-accent: #8fb4ff;
+  --cv-accent-hover: #a6c4ff;
+  --cv-accent-ink: #8fb4ff;
+  --cv-accent-soft: rgba(143, 180, 255, 0.12);
+  --cv-accent-soft-hover: rgba(143, 180, 255, 0.18);
+  --cv-accent-border: rgba(143, 180, 255, 0.34);
+  --cv-focus-ring: rgba(143, 180, 255, 0.45);
 
-  /* Editorial motion cap */
-  --cv-transition-fast: 110ms cubic-bezier(0.2, 0, 0, 1);
+  /* Semantic severity & status colors */
+  --cv-critical: #e5484d;
+  --cv-critical-fg: #ff7a7e;
+  --cv-critical-bg: rgba(229, 72, 77, 0.12);
+  --cv-critical-border: rgba(229, 72, 77, 0.34);
 
-  /* Typography */
-  --font-sans: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --cv-high: #f5a524;
+  --cv-high-bg: rgba(245, 165, 36, 0.12);
+  --cv-high-border: rgba(245, 165, 36, 0.34);
+
+  --cv-medium: #e9c46a;
+  --cv-medium-bg: rgba(233, 196, 106, 0.12);
+  --cv-medium-border: rgba(233, 196, 106, 0.32);
+
+  --cv-low: #5fb3a1;
+  --cv-low-bg: rgba(95, 179, 161, 0.12);
+  --cv-low-border: rgba(95, 179, 161, 0.32);
+
+  --cv-info: #7c8794;
+  --cv-info-fg: #a2acb8;
+  --cv-info-bg: rgba(124, 135, 148, 0.14);
+  --cv-info-border: rgba(124, 135, 148, 0.3);
+
+  --cv-pass: #46c28a;
+  --cv-pass-bg: rgba(70, 194, 138, 0.12);
+  --cv-pass-border: rgba(70, 194, 138, 0.34);
+
+  --cv-miss: #e5484d;
+
+  /* Legacy-compatible semantic aliases */
+  --cv-amber-bg: rgba(245, 165, 36, 0.11);
+  --cv-amber-border: rgba(245, 165, 36, 0.32);
+  --cv-amber-ink: #f5a524;
+
+  --cv-crimson-bg: rgba(229, 72, 77, 0.11);
+  --cv-crimson-border: rgba(229, 72, 77, 0.34);
+  --cv-crimson-ink: #ff7a7e;
+
+  /* Radii scale */
+  --cv-radius-xs: 6px;
+  --cv-radius-sm: 8px;
+  --cv-radius-md: 12px;
+  --cv-radius-lg: 14px;
+  --cv-radius-xl: 16px;
+  --cv-radius-pill: 9999px;
+
+  /* Spacing scale */
+  --cv-space-1: 4px;
+  --cv-space-2: 8px;
+  --cv-space-3: 12px;
+  --cv-space-4: 16px;
+  --cv-space-5: 20px;
+  --cv-space-6: 24px;
+  --cv-space-8: 32px;
+
+  /* Easing & motion durations */
+  --cv-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --cv-ease-spring: cubic-bezier(0.2, 0.85, 0.25, 1);
+  --cv-duration-fast: 150ms;
+  --cv-duration-base: 200ms;
+  --cv-duration-slow: 320ms;
+  --cv-transition-fast: 160ms var(--cv-ease-out);
+  --cv-transition-pill: 220ms var(--cv-ease-spring);
+
+  /* Typography stacks (zero external font dependencies) */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 }
