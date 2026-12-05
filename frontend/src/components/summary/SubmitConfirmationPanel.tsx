@@ -47,12 +47,10 @@ export function SubmitConfirmationPanel({
   return (
     <section
       aria-label="Final assessment submission"
-      className="space-y-4 rounded-[var(--cv-radius-md)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] p-5 shadow-[var(--cv-shadow-hairline)] sm:p-6"
+      className="cv-card space-y-5 border-[var(--cv-border-strong)] p-5 sm:p-6"
     >
-      <div className="space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]">
-          Finalize Assessment
-        </p>
+      <div className="space-y-1 border-b border-[var(--cv-border)] pb-4">
+        <p className="cv-section-label">Finalize Assessment</p>
         <h2 className="text-base font-medium text-[var(--cv-ink-primary)]">
           Submit Assessment Attempt
         </h2>
@@ -65,9 +63,9 @@ export function SubmitConfirmationPanel({
       {hasUnsaved ? (
         <div
           role="alert"
-          className="space-y-2.5 rounded-[var(--cv-radius-sm)] border border-[var(--cv-amber-border)] bg-[var(--cv-amber-bg)] p-4 text-xs text-[var(--cv-amber-ink)]"
+          className="space-y-3 rounded-[var(--cv-radius-md)] border border-[var(--cv-amber-border)] bg-[var(--cv-amber-bg)] p-4 text-xs text-[var(--cv-amber-ink)]"
         >
-          <div className="flex items-start gap-2">
+          <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div>
               <p className="font-medium text-[var(--cv-ink-primary)]">
@@ -91,7 +89,7 @@ export function SubmitConfirmationPanel({
                   <button
                     type="button"
                     onClick={() => onNavigateSection(entry.section)}
-                    className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-paper)] px-2 py-0.5 text-[11px] font-medium text-[var(--cv-ink-primary)] hover:bg-[var(--cv-surface-subtle)]"
+                    className="cv-btn-secondary px-2.5 py-1 text-[11px]"
                   >
                     Go to workspace
                   </button>
@@ -105,7 +103,7 @@ export function SubmitConfirmationPanel({
       {submitError ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-[var(--cv-radius-sm)] border border-[var(--cv-crimson-border)] bg-[var(--cv-crimson-bg)] p-3.5 text-xs text-[var(--cv-crimson-ink)]"
+          className="flex items-start gap-2.5 rounded-[var(--cv-radius-md)] border border-[var(--cv-crimson-border)] bg-[var(--cv-crimson-bg)] p-4 text-xs text-[var(--cv-critical-fg)]"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div>
@@ -121,7 +119,7 @@ export function SubmitConfirmationPanel({
             type="button"
             disabled={blocked}
             onClick={() => setConfirming(true)}
-            className="inline-flex items-center gap-1.5 rounded-[var(--cv-radius-sm)] bg-[var(--cv-accent-ink)] px-4 py-2 text-xs font-medium text-[var(--cv-ink-inverse)] hover:bg-[var(--cv-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="cv-btn-primary px-5 py-2.5 text-xs shadow-[0_0_24px_color-mix(in_srgb,var(--cv-accent-ink)_18%,transparent)]"
           >
             <Send className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Submit Assessment</span>
@@ -131,30 +129,32 @@ export function SubmitConfirmationPanel({
         <div
           role="region"
           aria-label="Final submission confirmation"
-          className="space-y-3 rounded-[var(--cv-radius-sm)] border border-[var(--cv-amber-border)] bg-[var(--cv-amber-bg)] p-4 text-xs"
+          className="cv-animate-enter space-y-4 rounded-[var(--cv-radius-md)] border border-[var(--cv-crimson-border)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--cv-amber-ink)_8%,var(--cv-surface-elevated)),color-mix(in_srgb,var(--cv-crimson-ink)_8%,var(--cv-surface-paper)))] p-5 text-xs shadow-[var(--cv-shadow-elevated)]"
         >
-          <div className="flex items-start gap-2">
-            <Lock
-              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--cv-amber-ink)]"
-              aria-hidden="true"
-            />
+          <div className="flex items-start gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--cv-amber-border)] bg-[var(--cv-amber-bg)]">
+              <Lock
+                className="h-4 w-4 text-[var(--cv-amber-ink)]"
+                aria-hidden="true"
+              />
+            </span>
             <div className="space-y-1">
-              <p className="font-medium text-[var(--cv-ink-primary)]">
+              <p className="text-sm font-medium text-[var(--cv-ink-primary)]">
                 Confirm permanent submission?
               </p>
-              <p className="text-[var(--cv-ink-secondary)]">
+              <p className="leading-relaxed text-[var(--cv-ink-secondary)]">
                 Once submitted, this attempt cannot be reopened or edited, and all
                 evidence, triage, containment, and inbox records become read-only.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2.5 border-t border-[var(--cv-border)] pt-3.5">
             <button
               type="button"
               disabled={submitting}
               onClick={() => setConfirming(false)}
-              className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] px-3 py-1.5 font-medium text-[var(--cv-ink-primary)] hover:bg-[var(--cv-surface-paper)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="cv-btn-secondary px-3.5 py-2 text-xs"
             >
               Cancel
             </button>
@@ -163,7 +163,7 @@ export function SubmitConfirmationPanel({
               disabled={blocked}
               aria-busy={submitting}
               onClick={() => void handleConfirmClick()}
-              className="inline-flex items-center gap-1.5 rounded-[var(--cv-radius-sm)] bg-[var(--cv-crimson-ink)] px-4 py-1.5 font-medium text-[var(--cv-ink-inverse)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-[var(--cv-radius-sm)] bg-[var(--cv-crimson-ink)] px-4 py-2 text-xs font-semibold text-[var(--cv-ink-primary)] shadow-[0_0_24px_color-mix(in_srgb,var(--cv-crimson-ink)_32%,transparent)] transition-all hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cv-crimson-ink)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>

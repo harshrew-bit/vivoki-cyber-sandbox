@@ -28,11 +28,11 @@ export function PreSubmissionReview({
   return (
     <section
       aria-label="Pre-submission assessment review"
-      className="space-y-5 rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-5 shadow-[var(--cv-shadow-hairline)] sm:p-6"
+      className="cv-card cv-animate-enter space-y-5 p-5 sm:p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--cv-border)] pb-3.5">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--cv-border)] pb-4">
         <div className="space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]">
+          <p className="cv-section-label">
             Completeness &amp; Persisted Record Check
           </p>
           <h2 className="text-base font-medium text-[var(--cv-ink-primary)]">
@@ -50,7 +50,7 @@ export function PreSubmissionReview({
       {unsavedDrafts.length > 0 ? (
         <div
           role="note"
-          className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-amber-border)] bg-[var(--cv-amber-bg)] px-3.5 py-2.5 text-xs text-[var(--cv-amber-ink)]"
+          className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-amber-border)] bg-[var(--cv-amber-bg)] px-4 py-3 text-xs text-[var(--cv-amber-ink)]"
         >
           Only server-confirmed responses are displayed in the review sections
           below. Sections marked with an amber badge have unsaved local edits in
@@ -58,7 +58,7 @@ export function PreSubmissionReview({
         </div>
       ) : null}
 
-      <div className="divide-y divide-[var(--cv-border)] rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)] bg-[var(--cv-surface-elevated)]">
+      <div className="divide-y divide-[var(--cv-border)] overflow-hidden rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-muted)]">
         {/* 1. Evidence Vault */}
         <div className="space-y-3 px-4 py-3.5">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -82,7 +82,7 @@ export function PreSubmissionReview({
             <button
               type="button"
               onClick={() => onNavigateSection("evidence")}
-              className="inline-flex shrink-0 items-center gap-1 self-start rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-paper)] px-2.5 py-1.5 text-xs font-medium text-[var(--cv-ink-primary)] hover:bg-[var(--cv-surface-subtle)] sm:self-center"
+              className="cv-btn-secondary shrink-0 self-start px-3 py-1.5 text-xs sm:self-center"
             >
               <span>Review Evidence</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -250,7 +250,7 @@ export function PreSubmissionReview({
             <button
               type="button"
               onClick={() => onNavigateSection("triage")}
-              className="inline-flex shrink-0 items-center gap-1 self-start rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-paper)] px-2.5 py-1.5 text-xs font-medium text-[var(--cv-ink-primary)] hover:bg-[var(--cv-surface-subtle)] sm:self-center"
+              className="cv-btn-secondary shrink-0 self-start px-3 py-1.5 text-xs sm:self-center"
             >
               <span>Review Triage</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -424,7 +424,7 @@ export function PreSubmissionReview({
             <button
               type="button"
               onClick={() => onNavigateSection("inbox")}
-              className="inline-flex shrink-0 items-center gap-1 self-start rounded-[var(--cv-radius-sm)] border border-[var(--cv-border-strong)] bg-[var(--cv-surface-paper)] px-2.5 py-1.5 text-xs font-medium text-[var(--cv-ink-primary)] hover:bg-[var(--cv-surface-subtle)] sm:self-center"
+              className="cv-btn-secondary shrink-0 self-start px-3 py-1.5 text-xs sm:self-center"
             >
               <span>Review Inbox</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

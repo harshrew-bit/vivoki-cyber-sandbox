@@ -5,7 +5,7 @@ import type {
   FactOrAssumption,
   FactStatementId,
 } from "@/lib/api/types";
-import { formatUtcTimestamp } from "@/components/evidence/evidence-helpers";
+import { TriageSaveStatus } from "@/components/triage/TriageSaveStatus";
 
 export interface FactVsAssumptionPanelProps {
   statements: CandidateFVAStatementSchema[];
@@ -42,13 +42,11 @@ export function FactVsAssumptionPanel({
   return (
     <section
       aria-label="Fact versus assumption classification"
-      className="space-y-4 rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-paper)] p-5 shadow-[var(--cv-shadow-hairline)] sm:p-6"
+      className="cv-card space-y-5 p-5 sm:p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--cv-border)] pb-3.5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--cv-border)] pb-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[var(--cv-ink-muted)]">
-            Analytical Discipline (Skill 1)
-          </p>
+          <p className="cv-section-label">Analytical Discipline (Skill 1)</p>
           <h2 className="mt-1 text-base font-medium text-[var(--cv-ink-primary)]">
             Fact vs. Assumption Classification
           </h2>
@@ -59,37 +57,29 @@ export function FactVsAssumptionPanel({
         </div>
 
         <div className="text-xs">
-          {isReadOnly ? (
-            <span className="font-mono text-[var(--cv-ink-muted)]">
-              Read-only (submitted)
-            </span>
-          ) : isSaving ? (
-            <span className="font-mono text-[var(--cv-ink-primary)]">Saving...</span>
-          ) : isDirty ? (
-            <span className="font-medium text-[var(--cv-amber-ink)]">
-              Unsaved edits
-            </span>
-          ) : lastSavedAt ? (
-            <span className="font-mono text-[var(--cv-ink-muted)] tabular-nums">
-              Saved · {formatUtcTimestamp(lastSavedAt)}
-            </span>
-          ) : (
-            <span className="text-[var(--cv-ink-muted)]">Not yet saved</span>
-          )}
+          <TriageSaveStatus
+            isReadOnly={isReadOnly}
+            isSaving={isSaving}
+            isDirty={isDirty}
+            lastSavedAt={lastSavedAt}
+            readOnlyLabel="Read-only (submitted)"
+            emptyLabel="Not yet saved"
+          />
         </div>
       </div>
 
       <ol className="space-y-3">
-        {statements.map((st) => {
+        {statements.map((st, idx) => {
           const current = values[st.id] ?? null;
           return (
             <li
               key={st.id}
-              className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)] bg-[var(--cv-surface-elevated)] p-4"
+              className="cv-panel cv-stagger-item p-4"
+              style={{ "--cv-stagger-idx": Math.min(idx, 7) } as React.CSSProperties}
             >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-1">
-                  <span className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-border)] bg-[var(--cv-surface-muted)] px-1.5 py-0.5 font-mono text-xs font-medium text-[var(--cv-ink-primary)]">
+              <div className="flex flex-col gap-3.5 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-1.5">
+                  <span className="inline-block rounded bg-[var(--cv-surface-muted)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--cv-ink-primary)] ring-1 ring-inset ring-[var(--cv-border)]">
                     {st.id}
                   </span>
                   <p className="text-sm leading-relaxed text-[var(--cv-ink-primary)]">
@@ -99,7 +89,7 @@ export function FactVsAssumptionPanel({
 
                 <fieldset
                   aria-label={`Classification for ${st.id}`}
-                  className="flex shrink-0 items-center gap-1.5 self-start sm:self-center"
+                  className="inline-flex shrink-0 items-center gap-1 self-start rounded-[var(--cv-radius-md)] border border-[var(--cv-border)] bg-[var(--cv-surface-muted)] p-1 sm:self-center"
                 >
                   <legend className="sr-only">
                     Fact or assumption selection for {st.id}
@@ -113,12 +103,14 @@ export function FactVsAssumptionPanel({
                         disabled={isReadOnly || isSaving}
                         aria-pressed={selected}
                         onClick={() => onChangeStatement(st.id, choice.value)}
-                        className={`rounded-[var(--cv-radius-sm)] border px-2.5 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-50 ${
+                        className={`rounded-[var(--cv-radius-sm)] border px-3 py-1.5 text-xs transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cv-accent-ink)] disabled:cursor-not-allowed disabled:opacity-50 ${
                           selected
                             ? choice.value === null
-                              ? "border-[var(--cv-border-strong)] bg-[var(--cv-surface-subtle)] font-medium text-[var(--cv-ink-primary)]"
-                              : "border-[var(--cv-accent-ink)] bg-[var(--cv-accent-ink)] font-medium text-[var(--cv-ink-inverse)]"
-                            : "border-[var(--cv-border-strong)] bg-[var(--cv-surface-paper)] text-[var(--cv-ink-secondary)] hover:text-[var(--cv-ink-primary)]"
+                              ? "border-[var(--cv-border-strong)] bg-[var(--cv-surface-elevated)] font-medium text-[var(--cv-ink-primary)]"
+                              : choice.value === "fact"
+                                ? "border-[var(--cv-accent-ink)] bg-[color-mix(in_srgb,var(--cv-accent-ink)_18%,var(--cv-surface-elevated))] font-medium text-[var(--cv-ink-primary)]"
+                                : "border-[var(--cv-amber-border)] bg-[var(--cv-amber-bg)] font-medium text-[var(--cv-amber-ink)]"
+                            : "border-transparent text-[var(--cv-ink-secondary)] hover:text-[var(--cv-ink-primary)]"
                         }`}
                       >
                         {choice.label}
@@ -133,13 +125,16 @@ export function FactVsAssumptionPanel({
       </ol>
 
       {saveError ? (
-        <p role="alert" className="text-xs text-[var(--cv-crimson-ink)]">
+        <p
+          role="alert"
+          className="rounded-[var(--cv-radius-sm)] border border-[var(--cv-crimson-border)] bg-[var(--cv-crimson-bg)] px-3 py-2 text-xs text-[var(--cv-critical-fg)]"
+        >
           Save failed: {saveError} Your classifications remain preserved locally.
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--cv-border)] pt-3">
-        <p className="text-xs text-[var(--cv-ink-secondary)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--cv-border)] pt-4">
+        <p className="text-xs text-[var(--cv-ink-tertiary)]">
           Persists directly into your workspace submission draft without modifying
           other fields.
         </p>
@@ -147,7 +142,7 @@ export function FactVsAssumptionPanel({
           type="button"
           disabled={isReadOnly || isSaving || !isDirty}
           onClick={onSave}
-          className="inline-flex items-center gap-1.5 rounded-[var(--cv-radius-sm)] bg-[var(--cv-accent-ink)] px-3.5 py-1.5 text-xs font-medium text-[var(--cv-ink-inverse)] hover:bg-[var(--cv-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="cv-btn-primary px-4 py-1.5 text-xs"
         >
           <Save className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{isSaving ? "Saving..." : "Save Classifications"}</span>
